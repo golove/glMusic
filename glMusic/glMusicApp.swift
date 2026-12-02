@@ -1,18 +1,17 @@
 //
-//  glMusicApp.swift
+//  //
+//  GlMusicApp.swift
 //  glMusic
 //
 //  Created by go love on 9/25/26.
-//
 
 import SwiftUI
-import SwiftData
-
 @main
-struct glMusicApp: App {
+struct GlMusicApp: App {
     @State private var playerManager = PlayerManager()
     @State private var themeManager = ThemeManager.shared
     @State private var languageManager = LanguageManager.shared
+    @State private var downloadManager = DownloadManager.shared
 
     private var menuBarIcon: NSImage {
         if let img = NSImage(named: "MenuBarIcon") {
@@ -31,6 +30,8 @@ struct glMusicApp: App {
     }
 
     init() {
+        // Preview 环境下跳过重型初始化，避免 30s 超时
+        guard ProcessInfo.processInfo.environment["XCODE_RUNNING_FOR_PREVIEWS"] != "1" else { return }
         ThinScrollerConfigurator.shared.configureIfNeeded()
         setupURLCache()
         PerformanceMetricsManager.shared.startMonitoring()
@@ -53,6 +54,7 @@ struct glMusicApp: App {
                 .environment(playerManager)
                 .environment(themeManager)
                 .environment(languageManager)
+                .environment(downloadManager)
                 .environment(\.locale, languageManager.currentLocale)
                 .tint(themeManager.accentColor)
                 .environment(\.defaultMinListRowHeight, 36)
@@ -60,8 +62,16 @@ struct glMusicApp: App {
                     await ensureBasicCookie()
                 }
                 .onAppear {
-                    DesktopLyricsManager.shared.setup(playerManager: playerManager, themeManager: themeManager)
-                    MenuBarIconManager.shared.setup(playerManager: playerManager, themeManager: themeManager, languageManager: languageManager)
+                    guard ProcessInfo.processInfo.environment["XCODE_RUNNING_FOR_PREVIEWS"] != "1" else { return }
+                    DesktopLyricsManager.shared.setup(
+                        playerManager: playerManager,
+                        themeManager: themeManager
+                    )
+                    MenuBarIconManager.shared.setup(
+                        playerManager: playerManager,
+                        themeManager: themeManager,
+                        languageManager: languageManager
+                    )
                 }
         }
         .windowStyle(.hiddenTitleBar)
@@ -143,7 +153,9 @@ struct glMusicApp: App {
                     playerManager.toggleCrossfade()
                 }
 
-                Button(MenuBarIconManager.shared.isAnimationEnabled ? "关闭状态栏音符律动动效".localized : "开启状态栏音符律动动效".localized) {
+                let menubarTitle = MenuBarIconManager.shared.isAnimationEnabled
+                    ? "关闭状态栏音符律动动效".localized : "开启状态栏音符律动动效".localized
+                Button(menubarTitle) {
                     MenuBarIconManager.shared.isAnimationEnabled.toggle()
                 }
 
@@ -213,11 +225,11 @@ struct glMusicApp: App {
                 }
             }
         }
-        
     }
 
     /// 如果未登录，自动注册游客获取基础 Cookie，避免接口 400 错误
     private func ensureBasicCookie() async {
+        guard ProcessInfo.processInfo.environment["XCODE_RUNNING_FOR_PREVIEWS"] != "1" else { return }
         guard !NetworkManager.shared.isLoggedIn else { return }
         do {
             try await NetworkManager.shared.registerAnonymous()

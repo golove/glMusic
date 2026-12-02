@@ -22,12 +22,12 @@ struct AlbumDetailView: View {
 
     var body: some View {
         ZStack(alignment: .top){
-          
+
 
 
             ScrollView {
                 VStack(alignment: .leading, spacing: 0) {
-                   
+
 
                 if isLoading {
                     ProgressView("加载专辑中...".localized)
@@ -43,9 +43,9 @@ struct AlbumDetailView: View {
                     }
                     .frame(maxWidth: .infinity, minHeight: 200)
                 } else {
-                 
 
-                 
+
+
 
                     // Tracklist
                     LazyVStack(spacing: 0) {
@@ -99,9 +99,9 @@ struct AlbumDetailView: View {
             .safeAreaInset(edge: .top, spacing: 0) {
                 // 顶部常驻固定导航栏 (不随下方列表滚动)
                 albumHeader
-              
+
             }
-            
+
         .task { await loadAlbum() }
     }
         .padding(.top,6)
@@ -110,25 +110,25 @@ struct AlbumDetailView: View {
     // MARK: - Top Pinned Bar
 
     private func topPinnedBar(onBack: @escaping () -> Void) -> some View {
-       
+
             Button(action: onBack) {
                 HStack(spacing: 5) {
                     Image(systemName: "chevron.left")
                         .font(.system(size: 14, weight: .bold))
-   
+
                 }
                 .padding(8)
                 .foregroundStyle(themeManager.accentColor)
                 .background(themeManager.tintColor, in: Circle())
-                
+
             }
             .padding(.horizontal , 6)
             .buttonStyle(.plain)
             .keyboardShortcut("[", modifiers: [.command])
             .help("返回 (⌘[)".localized)
-            
- 
-        
+
+
+
 
 
     }
@@ -178,9 +178,9 @@ struct AlbumDetailView: View {
                 }
                 .font(.system(size: 12))
                 .foregroundStyle(.secondary)
-                
+
                 Spacer()
-                
+
                 // Actions (Play all & Shuffle & Download)
                 PlaybackActionBar(
                     songs: songs,
@@ -190,20 +190,20 @@ struct AlbumDetailView: View {
                 )
 
                 .padding(.bottom, 20)
-                
+
             }
 
         }
         .frame(height: 190)
     }
-    
+
     private var albumHeader:some View{
         VStack{
             if let onBack = onBack {
               VStack{
                     HStack(alignment: .top){
                         topPinnedBar(onBack: onBack)
-                        
+
                         // Header
                         headerSection
                             .padding(.top,12)
@@ -227,11 +227,11 @@ struct AlbumDetailView: View {
                 }
                 .zIndex(3)
                 .background(.ultraThinMaterial)
-                
+
             }
-            
+
         }
-        
+
     }
 
     private func loadAlbum() async {
@@ -251,4 +251,5 @@ struct AlbumDetailView: View {
     AlbumDetailView(albumId: 32311)
         .environment(PlayerManager())
         .environment(ThemeManager.shared)
+        .environment(LanguageManager.shared)
 }

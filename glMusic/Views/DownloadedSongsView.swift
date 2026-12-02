@@ -42,11 +42,11 @@ struct DownloadedSongsView: View {
         if searchText.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
             return list
         }
-        let q = searchText.lowercased()
+        let query = searchText.lowercased()
         return list.filter {
-            $0.name.lowercased().contains(q) ||
-            $0.artist.lowercased().contains(q) ||
-            $0.album.lowercased().contains(q)
+            $0.name.lowercased().contains(query) ||
+            $0.artist.lowercased().contains(query) ||
+            $0.album.lowercased().contains(query)
         }
     }
 
@@ -82,7 +82,7 @@ struct DownloadedSongsView: View {
 
             // Content
             if downloadManager.downloadedSongs.isEmpty {
-                emptyStateView
+                DownloadedSongsEmptyView()
                     .frame(maxWidth: .infinity, maxHeight: .infinity)
             } else {
                 // Table header
@@ -98,11 +98,16 @@ struct DownloadedSongsView: View {
                 ScrollView {
                     LazyVStack(spacing: 0) {
                         ForEach(filteredSongs.indexed()) { item in
-                            downloadedSongRow(song: item.element, index: item.index + 1)
-                                .onHover { h in hoveredSongId = h ? item.element.id : nil }
-                                .onTapGesture {
-                                    playSong(item.element)
-                                }
+                            DownloadedSongRow(
+                                song: item.element,
+                                index: item.index + 1,
+                                isHovered: hoveredSongId == item.element.id,
+                                onPlay: { playSong(item.element) }
+                            )
+                            .onHover { isHovered in hoveredSongId = isHovered ? item.element.id : nil }
+                            .onTapGesture {
+                                playSong(item.element)
+                            }
                         }
                     }
                     .padding(.bottom, 90)
@@ -155,6 +160,7 @@ struct DownloadedSongsView: View {
         } message: {
             Text("将从本地磁盘删除全部已下载与已导入的音频、封面和歌词文件。".localized)
         }
+        .environment(downloadManager)
     }
 
     // MARK: - Header
@@ -291,7 +297,10 @@ struct DownloadedSongsView: View {
                                         .font(.system(size: 11, weight: filterMode == mode ? .semibold : .regular))
                                         .padding(.horizontal, 10)
                                         .padding(.vertical, 5)
-                                        .background(filterMode == mode ? themeManager.tintColor : Color.clear, in: Capsule())
+                                        .background(
+                                            filterMode == mode ? themeManager.tintColor : Color.clear,
+                                            in: Capsule()
+                                        )
                                         .foregroundStyle(filterMode == mode ? themeManager.accentColor : .secondary)
                                 }
                                 .buttonStyle(.plain)
@@ -301,7 +310,12 @@ struct DownloadedSongsView: View {
 
                     // Info text & Clear
                     HStack(spacing: 10) {
-                        Text(String(format: "%d 首 · %@".localized, downloadManager.downloadedSongs.count, downloadManager.totalDiskSpaceText))
+                        let countText = String(
+                            format: "%d 首 · %@".localized,
+                            downloadManager.downloadedSongs.count,
+                            downloadManager.totalDiskSpaceText
+                        )
+                        Text(countText)
                             .font(.system(size: 12))
                             .foregroundStyle(.secondary)
 
@@ -347,159 +361,6 @@ struct DownloadedSongsView: View {
         .foregroundStyle(.secondary)
     }
 
-    // MARK: - Song Row
-
-    private func downloadedSongRow(song: DownloadedSong, index: Int) -> some View {
-        let isPlaying = player.currentSong?.id == song.id
-        let isHovered = hoveredSongId == song.id
-
-        return HStack(spacing: 0) {
-            // Index or Play indicator
-            ZStack {
-                if isPlaying {
-                    Image(systemName: player.isPlaying ? "speaker.wave.2.fill" : "pause.fill")
-                        .font(.system(size: 10))
-                        .foregroundStyle(themeManager.accentColor)
-                } else if isHovered {
-                    Image(systemName: "play.fill")
-                        .font(.system(size: 10))
-                        .foregroundStyle(.primary)
-                } else {
-                    Text("\(index)")
-                        .font(.system(size: 12).monospacedDigit())
-                        .foregroundStyle(.secondary)
-                }
-            }
-            .frame(width: 36)
-
-            // Cover + Title
-            HStack(spacing: 10) {
-                coverImageView(for: song)
-                    .frame(width: 36, height: 36)
-                    .clipShape(RoundedRectangle(cornerRadius: 5))
-
-                HStack(spacing: 8) {
-                    Text(song.name)
-                        .font(.system(size: 13, weight: .medium))
-                        .foregroundStyle(isPlaying ? themeManager.accentColor : .primary)
-                        .lineLimit(1)
-
-                    if isHovered || player.isLiked(song.id) {
-                        Button {
-                            player.toggleLike(for: song.asAPISong)
-                        } label: {
-                            Image(systemName: player.isLiked(song.id) ? "heart.fill" : "heart")
-                                .font(.system(size: 11))
-                                .foregroundStyle(player.isLiked(song.id) ? themeManager.accentColor : .secondary)
-                        }
-                        .buttonStyle(.plain)
-                    }
-
-                    // 本地或已下载标记
-                    if song.isLocal {
-                        Text("本地".localized)
-                            .font(.system(size: 9, weight: .semibold))
-                            .foregroundStyle(themeManager.accentColor)
-                            .padding(.horizontal, 5)
-                            .padding(.vertical, 1)
-                            .background(themeManager.tintColor, in: RoundedRectangle(cornerRadius: 3))
-                            .help("本地导入音频".localized)
-                    } else {
-                        Image(systemName: "arrow.down.circle.fill")
-                            .font(.system(size: 11))
-                            .foregroundStyle(themeManager.accentColor.opacity(0.8))
-                            .help("已下载至本地".localized)
-                    }
-                }
-            }
-            .frame(maxWidth: .infinity, alignment: .leading)
-
-            // Artist
-            Text(song.artist)
-                .font(.system(size: 13))
-                .foregroundStyle(.secondary)
-                .lineLimit(1)
-                .frame(width: 150, alignment: .leading)
-
-            // Album
-            Text(song.album)
-                .font(.system(size: 13))
-                .foregroundStyle(.secondary)
-                .lineLimit(1)
-                .frame(width: 150, alignment: .leading)
-
-            // File size
-            Text(song.fileSizeText)
-                .font(.system(size: 11).monospacedDigit())
-                .foregroundStyle(.secondary)
-                .frame(width: 80, alignment: .leading)
-
-            // Duration
-            Text(song.durationText)
-                .font(.system(size: 12).monospacedDigit())
-                .foregroundStyle(.secondary)
-                .frame(width: 60, alignment: .trailing)
-
-            // Actions on Hover
-            HStack(spacing: 10) {
-                if isHovered {
-                    Button {
-                        downloadManager.revealInFinder(song.id)
-                    } label: {
-                        Image(systemName: "folder")
-                            .font(.system(size: 12))
-                            .foregroundStyle(.secondary)
-                    }
-                    .buttonStyle(.plain)
-                    .help("在访达中显示".localized)
-
-                    Button {
-                        downloadManager.deleteDownload(song.id)
-                    } label: {
-                        Image(systemName: "trash")
-                            .font(.system(size: 12))
-                            .foregroundStyle(.red.opacity(0.8))
-                    }
-                    .buttonStyle(.plain)
-                    .help((song.isLocal ? "从资料库移除" : "删除此本地文件").localized)
-                }
-            }
-            .frame(width: 70, alignment: .center)
-        }
-        .padding(.horizontal, 24)
-        .padding(.vertical, 6)
-        .frame(height: 48)
-        .background(isHovered ? Color.primary.opacity(0.04) : .clear)
-        .contentShape(Rectangle())
-        .contextMenu {
-            Button {
-                playSong(song)
-            } label: {
-                Label("立即播放".localized, systemImage: "play.fill")
-            }
-
-            Button {
-                player.addToPlaylist(song.asAPISong)
-            } label: {
-                Label("添加到播放队列".localized, systemImage: "text.badge.plus")
-            }
-
-            Divider()
-
-            Button {
-                downloadManager.revealInFinder(song.id)
-            } label: {
-                Label("在访达中显示".localized, systemImage: "folder")
-            }
-
-            Button(role: .destructive) {
-                downloadManager.deleteDownload(song.id)
-            } label: {
-                Label((song.isLocal ? "从资料库移除" : "删除已下载文件").localized, systemImage: "trash")
-            }
-        }
-    }
-
     @ViewBuilder
     private func coverImageView(for song: DownloadedSong) -> some View {
         SongCoverThumbnailView(songId: song.id, coverUrl: song.coverUrl, size: 36)
@@ -514,45 +375,12 @@ struct DownloadedSongsView: View {
         }
     }
 
-    // MARK: - Empty State
-
-    private var emptyStateView: some View {
-        VStack(spacing: 16) {
-            Image(systemName: "music.note.house")
-                .font(.system(size: 60))
-                .foregroundStyle(.tertiary)
-
-            Text("暂无本地与下载歌曲".localized)
-                .font(.title2.bold())
-
-            Text("点击下方按钮选择音频文件，或直接将音频文件/文件夹拖拽至此窗口".localized)
-                .font(.subheadline)
-                .foregroundStyle(.secondary)
-                .multilineTextAlignment(.center)
-                .frame(maxWidth: 380)
-
-            Button {
-                downloadManager.openFilePickerToImport()
-            } label: {
-                HStack(spacing: 6) {
-                    Image(systemName: "plus.circle.fill")
-                        .font(.system(size: 13))
-                    Text("导入本地歌曲".localized)
-                        .font(.system(size: 13, weight: .semibold))
-                }
-                .padding(.horizontal, 22)
-                .padding(.vertical, 10)
-                .background(themeManager.accentColor, in: Capsule())
-                .foregroundStyle(.white)
-            }
-            .buttonStyle(.plain)
-            .padding(.top, 8)
-        }
-    }
 }
 
 #Preview {
     DownloadedSongsView()
         .environment(PlayerManager())
         .environment(ThemeManager.shared)
+        .environment(LanguageManager.shared)
+        .environment(DownloadManager.shared)
 }

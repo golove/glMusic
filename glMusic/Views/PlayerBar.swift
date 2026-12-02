@@ -21,30 +21,62 @@ struct PlayerBar: View {
     }
 
     var body: some View {
-        HStack(spacing: 0) {
-            // MARK: - Left · Playback Controls
-            songInfoSection
-                .fixedSize(horizontal: true, vertical: false)
+        if #available(macOS 26.0, *) {
+            HStack(spacing: 0) {
+                // MARK: - Left · Playback Controls
+                songInfoSection
+                    .fixedSize(horizontal: true, vertical: false)
 
-            Spacer(minLength: 16)
+                Spacer(minLength: 16)
 
-            // MARK: - Center · Controls + Progress
-            controlsSection
-                .frame(minWidth: 260, maxWidth: 520)
+                // MARK: - Center · Controls + Progress
+                controlsSection
+                    .frame(minWidth: 260, maxWidth: 520)
 
-            Spacer(minLength: 16)
+                Spacer(minLength: 16)
 
-            // MARK: - Right · Volume + Extras
-            extrasSection
-                .fixedSize(horizontal: true, vertical: false)
+                // MARK: - Right · Volume + Extras
+                extrasSection
+                    .fixedSize(horizontal: true, vertical: false)
+            }
+            .frame(height: 44)
+            .padding(.horizontal, 18)
+            .padding(.vertical, 5)
+            //        .background(.ultraThinMaterial, in: Capsule())
+            .overlay(Capsule().stroke(.white.opacity(0.15), lineWidth: 1))
+            .shadow(color: .black.opacity(0.2), radius: 16, y: 6)
+            .focusEffectDisabled()
+            .glassEffect(.clear, in: Capsule())
+        } else {
+            // Fallback on earlier versions
+            HStack(spacing: 0) {
+                // MARK: - Left · Playback Controls
+                songInfoSection
+                    .fixedSize(horizontal: true, vertical: false)
+
+                Spacer(minLength: 16)
+
+                // MARK: - Center · Controls + Progress
+                controlsSection
+                    .frame(minWidth: 260, maxWidth: 520)
+
+                Spacer(minLength: 16)
+
+                // MARK: - Right · Volume + Extras
+                extrasSection
+                    .fixedSize(horizontal: true, vertical: false)
+            }
+            .frame(height: 44)
+            .padding(.horizontal, 18)
+            .padding(.vertical, 5)
+                    .background(.ultraThinMaterial, in: Capsule())
+            .overlay(Capsule().stroke(.white.opacity(0.15), lineWidth: 1))
+            .shadow(color: .black.opacity(0.2), radius: 16, y: 6)
+            .focusEffectDisabled()
+//            .glassEffect(.regular, in: Capsule())
         }
-        .frame(height: 44)
-        .padding(.horizontal, 18)
-        .padding(.vertical, 5)
-        .background(.ultraThinMaterial, in: Capsule())
-        .overlay(Capsule().stroke(.white.opacity(0.15), lineWidth: 1))
-        .shadow(color: .black.opacity(0.2), radius: 16, y: 6)
-        .focusEffectDisabled()
+
+
     }
 
     // MARK: - Song Info (Left)
@@ -136,7 +168,7 @@ struct PlayerBar: View {
                         }
                     })
                 }
-                .onHover { h in withAnimation(.easeInOut(duration: 0.15)) { isHovering = h } }
+                .onHover { isHovered in withAnimation(.easeInOut(duration: 0.15)) { isHovering = isHovered } }
                 .buttonStyle(.plain)
 
                 VStack(alignment: .leading, spacing: 1) {
@@ -144,7 +176,7 @@ struct PlayerBar: View {
                         .font(.system(size: 12.5, weight: .semibold))
                         .lineLimit(1)
                     ArtistLinksView(
-                        artists: song.ar,
+                        artists: song.artists,
                         fallbackText: song.displayArtist,
                         fontSize: 10.5,
                         weight: .regular,
@@ -176,7 +208,11 @@ struct PlayerBar: View {
                         .contentShape(Rectangle())
                 }
                 .buttonStyle(.plain)
-                .help(player.isInfiniteRoamingEnabled ? "心动模式 / 无限漫游已开启 (播完后自动根据当前风格接入相似歌曲)".localized : "开启心动模式 / 相似歌曲无限漫游".localized)
+                .help(
+                    player.isInfiniteRoamingEnabled
+                        ? "心动模式 / 无限漫游已开启 (播完后自动根据当前风格接入相似歌曲)".localized
+                        : "开启心动模式 / 相似歌曲无限漫游".localized
+                )
 
                 Button {
                     player.toggleLike(for: song)
@@ -351,150 +387,10 @@ private struct PlayerProgressSliderView: View {
     }
 }
 
-// MARK: - Custom Progress Slider
-
-struct ProgressSlider: View {
-    @Binding var value: Double
-    var trackHeight: Double
-    var activeColor: Color? = nil
-    var inactiveColor: Color? = nil
-    var interactiveHeight: CGFloat = 8
-    var commitsOnDragEnd: Bool = false
-    var onCommit: ((Double) -> Void)? = nil
-    @State private var isHovering = false
-    @State private var isDragging = false
-    @State private var dragValue: Double = 0
-
-    var body: some View {
-        GeometryReader { geo in
-            let w = geo.size.width
-            let displayedValue = isDragging && commitsOnDragEnd ? dragValue : value
-            let trackH: CGFloat = (isHovering || isDragging) ? max(trackHeight + 1.5, 4.5) : trackHeight
-
-            ZStack(alignment: .leading) {
-                Capsule()
-                    .fill(inactiveColor ?? Color.primary.opacity(0.18))
-                    .frame(height: trackH)
-
-                Capsule()
-                    .fill(activeColor ?? Color.primary.opacity(0.85))
-                    .frame(width: w > 0 ? max(0, min(w, w * displayedValue)) : 0, height: trackH)
-            }
-            .frame(height: geo.size.height, alignment: .center)
-            .contentShape(Rectangle())
-            .gesture(
-                DragGesture(minimumDistance: 0)
-                    .onChanged { drag in
-                        if !isDragging {
-                            dragValue = value
-                        }
-                        isDragging = true
-                        if w > 0 {
-                            let newValue = min(max(drag.location.x / w, 0), 1)
-                            if commitsOnDragEnd {
-                                dragValue = newValue
-                            } else {
-                                value = newValue
-                            }
-                        }
-                    }
-                    .onEnded { _ in
-                        if commitsOnDragEnd {
-                            value = dragValue
-                            onCommit?(dragValue)
-                        }
-                        isDragging = false
-                    }
-            )
-            .onHover { h in withAnimation(.easeInOut(duration: 0.15)) { isHovering = h } }
-        }
-        .frame(height: interactiveHeight)
-    }
-}
-
-// MARK: - Sleep Timer Menu Button
-
-struct SleepTimerMenuButton: View {
-    @Environment(PlayerManager.self) private var player
-    @State private var sleepTimer = SleepTimerManager.shared
-
-    var body: some View {
-        Menu {
-            Section("睡眠定时器".localized) {
-                if sleepTimer.isActive {
-                    Button(role: .destructive) {
-                        sleepTimer.cancel()
-                    } label: {
-                        Label(String(format: "%@ (%@)", "关闭定时器".localized, sleepTimer.remainingFormatted), systemImage: "xmark.circle")
-                    }
-
-                    Divider()
-                }
-
-                Button {
-                    sleepTimer.start(option: .minutes(15), player: player)
-                } label: {
-                    optionLabel(option: .minutes(15), title: "15 分钟".localized)
-                }
-
-                Button {
-                    sleepTimer.start(option: .minutes(30), player: player)
-                } label: {
-                    optionLabel(option: .minutes(30), title: "30 分钟".localized)
-                }
-
-                Button {
-                    sleepTimer.start(option: .minutes(45), player: player)
-                } label: {
-                    optionLabel(option: .minutes(45), title: "45 分钟".localized)
-                }
-
-                Button {
-                    sleepTimer.start(option: .minutes(60), player: player)
-                } label: {
-                    optionLabel(option: .minutes(60), title: "60 分钟".localized)
-                }
-
-                Divider()
-
-                Button {
-                    sleepTimer.start(option: .endOfSong, player: player)
-                } label: {
-                    optionLabel(option: .endOfSong, title: "播完当前歌曲停止".localized)
-                }
-            }
-        } label: {
-            HStack(spacing: 3) {
-                Image(systemName: sleepTimer.isActive ? "moon.zzz.fill" : "moon")
-                    .font(.system(size: 14))
-                if sleepTimer.isActive {
-                    Text(sleepTimer.shortBadgeText)
-                        .font(.system(size: 10, weight: .bold).monospacedDigit())
-                }
-            }
-            .foregroundStyle(sleepTimer.isActive ? ThemeManager.shared.accentColor : .secondary)
-            .contentShape(Rectangle())
-        }
-        .menuStyle(.borderlessButton)
-        .menuIndicator(.hidden)
-        .fixedSize()
-        .help(sleepTimer.isActive ? String(format: "%@: %@", "睡眠定时器运行中".localized, sleepTimer.remainingFormatted) : "睡眠定时器".localized)
-    }
-
-    @ViewBuilder
-    private func optionLabel(option: SleepTimerOption, title: String) -> some View {
-        HStack {
-            Text(title)
-            if sleepTimer.activeOption == option {
-                Image(systemName: "checkmark")
-            }
-        }
-    }
-}
-
 #Preview {
     PlayerBar()
         .environment(PlayerManager())
         .environment(ThemeManager.shared)
+        .environment(LanguageManager.shared)
         .frame(width: 800)
 }

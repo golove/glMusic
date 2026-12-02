@@ -176,7 +176,9 @@ struct SearchView: View {
                                             HStack(spacing: 6) {
                                                 Text("\(idx + 1)")
                                                     .font(.system(size: 11, weight: .bold).monospacedDigit())
-                                                    .foregroundStyle(idx < 3 ? themeManager.accentColor : Color.secondary)
+                                                    .foregroundStyle(
+                                                        idx < 3 ? themeManager.accentColor : Color.secondary
+                                                    )
 
                                                 Text(item.searchWord)
                                                     .font(.system(size: 13))
@@ -271,23 +273,23 @@ struct FlowLayout: Layout {
 
     private func layout(subviews: Subviews, width: CGFloat) -> (size: CGSize, frames: [CGRect]) {
         var frames: [CGRect] = []
-        var x: CGFloat = 0
-        var y: CGFloat = 0
+        var currentX: CGFloat = 0
+        var currentY: CGFloat = 0
         var rowHeight: CGFloat = 0
 
         for sub in subviews {
             let size = sub.sizeThatFits(.unspecified)
-            if x + size.width > width && x > 0 {
-                x = 0
-                y += rowHeight + spacing
+            if currentX + size.width > width && currentX > 0 {
+                currentX = 0
+                currentY += rowHeight + spacing
                 rowHeight = 0
             }
-            frames.append(CGRect(origin: CGPoint(x: x, y: y), size: size))
+            frames.append(CGRect(origin: CGPoint(x: currentX, y: currentY), size: size))
             rowHeight = max(rowHeight, size.height)
-            x += size.width + spacing
+            currentX += size.width + spacing
         }
 
-        return (CGSize(width: width, height: y + rowHeight), frames)
+        return (CGSize(width: width, height: currentY + rowHeight), frames)
     }
 }
 
@@ -295,4 +297,5 @@ struct FlowLayout: Layout {
     SearchView()
         .environment(PlayerManager())
         .environment(ThemeManager.shared)
+        .environment(LanguageManager.shared)
 }

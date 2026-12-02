@@ -15,7 +15,7 @@ struct RadioView: View {
     @State private var recommendedRadios: [APIDJRadio] = []
     @State private var topPrograms: [APIDJToplistItem] = []
     @State private var categories: [APIDJCategory] = []
-    @State private var selectedCategoryId: Int? = nil  // nil = 热门推荐
+    @State private var selectedCategoryId: Int?  // nil = 热门推荐
     @State private var categoryRadios: [APIDJRadio] = []
 
     @State private var isLoading = true
@@ -60,9 +60,9 @@ struct RadioView: View {
                     if !banners.isEmpty {
                         ScrollView(.horizontal, showsIndicators: false) {
                             HStack(spacing: 20) {
-                                ForEach(banners) { b in
-                                    RadioBannerCard(banner: b) {
-                                        playBannerProgram(b)
+                                ForEach(banners) { banner in
+                                    RadioBannerCard(banner: banner) {
+                                        playBannerProgram(banner)
                                     }
                                 }
                             }
@@ -138,7 +138,9 @@ struct RadioView: View {
                             ProgressView()
                                 .frame(maxWidth: .infinity, minHeight: 160)
                         } else {
-                            let radiosToShow = selectedCategoryId == nil ? Array(recommendedRadios.dropFirst(4)) : categoryRadios
+                            let radiosToShow = selectedCategoryId == nil
+                                ? Array(recommendedRadios.dropFirst(4))
+                                : categoryRadios
                             if !radiosToShow.isEmpty {
                                 LazyVGrid(columns: radioGridColumns, spacing: 22) {
                                     ForEach(radiosToShow) { radio in
@@ -208,12 +210,17 @@ struct RadioView: View {
         isLoading = true
         errorMsg = nil
         do {
-            async let b = NetworkManager.shared.djBanners()
-            async let r = NetworkManager.shared.djRecommend()
-            async let t = NetworkManager.shared.djProgramToplist(limit: 10)
-            async let c = NetworkManager.shared.djCategories()
+            async let bannersTask = NetworkManager.shared.djBanners()
+            async let radiosTask = NetworkManager.shared.djRecommend()
+            async let toplistTask = NetworkManager.shared.djProgramToplist(limit: 10)
+            async let categoriesTask = NetworkManager.shared.djCategories()
 
-            let (fetchedBanners, fetchedRadios, fetchedTop, fetchedCats) = try await (b, r, t, c)
+            let (fetchedBanners, fetchedRadios, fetchedTop, fetchedCats) = try await (
+                bannersTask,
+                radiosTask,
+                toplistTask,
+                categoriesTask
+            )
             banners = fetchedBanners
             recommendedRadios = fetchedRadios
             topPrograms = fetchedTop
@@ -276,310 +283,6 @@ struct RadioView: View {
                 }
             } catch {
                 print("❌ 快速播放电台失败: \(error)")
-            }
-        }
-    }
-}
-
-// MARK: - Radio Banner Card (焦点电台横幅)
-
-struct RadioBannerCard: View {
-    let banner: APIDJBanner
-    var onSelect: (() -> Void)? = nil
-    @State private var isHovering = false
-    @State private var isLoading = false
-
-    var body: some View {
-        Button {
-            isLoading = true
-            onSelect?()
-            DispatchQueue.main.asyncAfter(deadline: .now() + 1.2) {
-                isLoading = false
-            }
-        } label: {
-            VStack(alignment: .leading, spacing: 6) {
-                if let type = banner.typeTitle, !type.isEmpty {
-                    Text(type)
-                        .font(.system(size: 11, weight: .bold))
-                        .foregroundStyle(.pink)
-                        .textCase(.uppercase)
-                }
-
-                ZStack(alignment: .bottomTrailing) {
-                    CachedAsyncCoverView(
-                        urlString: banner.displayPic ?? banner.pic?.httpsURL,
-                        placeholderIcon: "dot.radiowaves.left.and.right",
-                        targetSize: 380,
-                        cornerRadius: 12,
-                        cancelOnDisappear: true,
-                        fixedSize: true,
-                        customHeight: 180
-                    )
-                    .frame(width: 380, height: 180)
-                    .clipShape(RoundedRectangle(cornerRadius: 12))
-
-                    // 悬停操作指示器
-                    if isHovering || isLoading {
-                        ZStack {
-                            Circle()
-                                .fill(isLoading ? Color.black.opacity(0.6) : Color.pink)
-                                .frame(width: 40, height: 40)
-                                .shadow(color: .black.opacity(0.3), radius: 6, y: 3)
-
-                            if isLoading {
-                                ProgressView()
-                                    .controlSize(.small)
-                                    .tint(.white)
-                            } else {
-                                Image(systemName: "play.fill")
-                                    .font(.system(size: 16))
-                                    .foregroundStyle(.white)
-                                    .offset(x: 1)
-                            }
-                        }
-                        .padding(14)
-                        .transition(.opacity.combined(with: .scale(scale: 0.85)))
-                    }
-                }
-                .contentShape(RoundedRectangle(cornerRadius: 12))
-                .shadow(color: .black.opacity(isHovering ? 0.22 : 0.1), radius: isHovering ? 12 : 8, y: 4)
-                .scaleEffect(isHovering ? 1.02 : 1.0)
-            }
-        }
-        .buttonStyle(.plain)
-        .contentShape(Rectangle())
-        .frame(width: 380)
-        .onHover { h in withAnimation(.easeInOut(duration: 0.15)) { isHovering = h } }
-    }
-}
-
-// MARK: - Radio Station Card (电台方形卡片)
-
-struct RadioStationCard: View {
-    let radio: APIDJRadio
-    var onSelect: (() -> Void)? = nil
-    var onQuickPlay: (() -> Void)? = nil
-
-    @State private var isHovering = false
-    @State private var isPlayHovering = false
-    @State private var isLoadingPlay = false
-
-    var body: some View {
-        VStack(alignment: .leading, spacing: 8) {
-            ZStack(alignment: .bottomTrailing) {
-                // 封面
-                Button {
-                    onSelect?()
-                } label: {
-                    CachedAsyncCoverView(
-                        urlString: radio.displayCover ?? radio.picUrl,
-                        placeholderIcon: "dot.radiowaves.left.and.right",
-                        targetSize: 170,
-                        cornerRadius: 10,
-                        cancelOnDisappear: true,
-                        fixedSize: true
-                    )
-                }
-                .buttonStyle(.plain)
-                .contentShape(RoundedRectangle(cornerRadius: 10))
-                .shadow(color: .black.opacity(isHovering ? 0.2 : 0.06), radius: isHovering ? 8 : 2, y: isHovering ? 4 : 1)
-                .scaleEffect(isHovering ? 1.03 : 1.0)
-
-                // 悬停快捷播放按钮
-                if isHovering {
-                    Button {
-                        isLoadingPlay = true
-                        onQuickPlay?()
-                        DispatchQueue.main.asyncAfter(deadline: .now() + 1.2) {
-                            isLoadingPlay = false
-                        }
-                    } label: {
-                        ZStack {
-                            Circle()
-                                .fill(.pink)
-                                .frame(width: 36, height: 36)
-                                .shadow(color: .black.opacity(0.3), radius: 6, y: 3)
-                                .scaleEffect(isPlayHovering ? 1.08 : 1.0)
-
-                            if isLoadingPlay {
-                                ProgressView()
-                                    .controlSize(.small)
-                                    .tint(.white)
-                            } else {
-                                Image(systemName: "play.fill")
-                                    .font(.system(size: 14))
-                                    .foregroundStyle(.white)
-                                    .offset(x: 1)
-                            }
-                        }
-                    }
-                    .buttonStyle(.plain)
-                    .padding(10)
-                    .onHover { ph in isPlayHovering = ph }
-                    .transition(.opacity.combined(with: .scale(scale: 0.85)))
-                }
-            }
-            .onHover { h in withAnimation(.easeInOut(duration: 0.15)) { isHovering = h } }
-
-            // 标题与副标题
-            VStack(alignment: .leading, spacing: 3) {
-                Text(radio.name)
-                    .font(.system(size: 13, weight: .medium))
-                    .lineLimit(1)
-
-                HStack(spacing: 4) {
-                    if let cat = radio.category, !cat.isEmpty {
-                        Text(cat)
-                            .font(.system(size: 11))
-                            .foregroundStyle(.pink)
-                    }
-
-                    if !radio.displaySubCount.isEmpty {
-                        Text("· \(radio.displaySubCount)")
-                            .font(.system(size: 11))
-                            .foregroundStyle(.secondary)
-                    }
-                }
-                .lineLimit(1)
-            }
-            .frame(width: 170, alignment: .leading)
-        }
-    }
-}
-
-// MARK: - Radio Top Program Row (热门广播节目行)
-
-struct RadioTopProgramRow: View {
-    let program: APIDJProgram
-    let rank: Int
-    let isPlaying: Bool
-    var onPlay: (() -> Void)? = nil
-
-    @State private var isHovered = false
-    @Environment(PlayerManager.self) private var player
-
-    var body: some View {
-        HStack(spacing: 12) {
-            // 排名
-            Text("\(rank)")
-                .font(.system(size: 14, weight: .bold, design: .rounded))
-                .foregroundStyle(rank <= 3 ? .pink : .secondary)
-                .frame(width: 20, alignment: .center)
-
-            // 封面与播放悬停
-            ZStack {
-                CachedAsyncCoverView(
-                    urlString: program.displayCover ?? program.coverUrl?.httpsURL,
-                    placeholderIcon: "music.note",
-                    targetSize: 48,
-                    cornerRadius: 6,
-                    cancelOnDisappear: true,
-                    fixedSize: true
-                )
-
-                if isHovered || isPlaying {
-                    RoundedRectangle(cornerRadius: 6)
-                        .fill(Color.black.opacity(0.45))
-                        .frame(width: 48, height: 48)
-
-                    Image(systemName: isPlaying ? "speaker.wave.3.fill" : "play.fill")
-                        .font(.system(size: 14))
-                        .foregroundStyle(.white)
-                }
-            }
-
-            // 节目名称与所属电台
-            VStack(alignment: .leading, spacing: 3) {
-                Text(program.name)
-                    .font(.system(size: 13, weight: isPlaying ? .semibold : .medium))
-                    .foregroundStyle(isPlaying ? .pink : .primary)
-                    .lineLimit(1)
-
-                Text(program.radio?.name ?? program.dj?.nickname ?? "广播电台".localized)
-                    .font(.system(size: 11))
-                    .foregroundStyle(.secondary)
-                    .lineLimit(1)
-            }
-            .frame(maxWidth: .infinity, alignment: .leading)
-
-            // 收听量与时长
-            HStack(spacing: 8) {
-                Text(program.displayListenerCount)
-                    .font(.system(size: 11))
-                    .foregroundStyle(.secondary)
-
-                Text(program.durationText)
-                    .font(.system(size: 11, design: .monospaced))
-                    .foregroundStyle(.tertiary)
-            }
-
-            // 下载按钮
-            if let song = program.asAPISong {
-                DownloadButton(song: song)
-                    .opacity(isHovered || DownloadManager.shared.isDownloaded(song.id) || DownloadManager.shared.isDownloading(song.id) ? 1.0 : 0.0)
-            }
-        }
-        .padding(.horizontal, 12)
-        .padding(.vertical, 8)
-        .background(
-            RoundedRectangle(cornerRadius: 8)
-                .fill(isHovered ? Color.primary.opacity(0.04) : (isPlaying ? Color.pink.opacity(0.06) : Color.clear))
-        )
-        .contentShape(RoundedRectangle(cornerRadius: 8))
-        .onHover { h in isHovered = h }
-        .onTapGesture {
-            onPlay?()
-        }
-        .contextMenu {
-            if let song = program.asAPISong {
-                Button {
-                    player.play(song)
-                } label: {
-                    Label("立即播放".localized, systemImage: "play.fill")
-                }
-
-                Button {
-                    player.playNext(song)
-                } label: {
-                    Label("下一首播放".localized, systemImage: "text.insert")
-                }
-
-                Button {
-                    player.addToPlaylist(song)
-                } label: {
-                    Label("添加到待播列表".localized, systemImage: "text.badge.plus")
-                }
-
-                Divider()
-
-                if DownloadManager.shared.isDownloaded(song.id) {
-                    Button {
-                        DownloadManager.shared.revealInFinder(song.id)
-                    } label: {
-                        Label("在访达中显示".localized, systemImage: "folder")
-                    }
-
-                    Button(role: .destructive) {
-                        DownloadManager.shared.deleteDownload(song.id)
-                    } label: {
-                        Label("删除已下载文件".localized, systemImage: "trash")
-                    }
-                } else {
-                    Button {
-                        DownloadManager.shared.downloadSong(song)
-                    } label: {
-                        Label("下载节目".localized, systemImage: "arrow.down.circle")
-                    }
-                }
-
-                Divider()
-
-                Button {
-                    player.toggleLike(for: song)
-                } label: {
-                    Label((player.isLiked(song.id) ? "取消喜欢" : "喜欢此节目").localized,
-                          systemImage: player.isLiked(song.id) ? "heart.slash" : "heart")
-                }
             }
         }
     }

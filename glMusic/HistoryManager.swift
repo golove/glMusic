@@ -23,23 +23,23 @@ struct PlayHistoryItem: Identifiable, Codable, Equatable, Hashable {
 
     @MainActor
     private static let timeFormatter: DateFormatter = {
-        let df = DateFormatter()
-        df.dateFormat = "HH:mm"
-        return df
+        let formatter = DateFormatter()
+        formatter.dateFormat = "HH:mm"
+        return formatter
     }()
 
     @MainActor
     private static let monthDayFormatter: DateFormatter = {
-        let df = DateFormatter()
-        df.dateFormat = "MM-dd HH:mm"
-        return df
+        let formatter = DateFormatter()
+        formatter.dateFormat = "MM-dd HH:mm"
+        return formatter
     }()
 
     @MainActor
     private static let fullFormatter: DateFormatter = {
-        let df = DateFormatter()
-        df.dateFormat = "yyyy-MM-dd"
-        return df
+        let formatter = DateFormatter()
+        formatter.dateFormat = "yyyy-MM-dd"
+        return formatter
     }()
 
     /// 相对播放时间展示，例如“刚刚”、“15分钟前”、“今天 14:30”、“昨天 09:12”、“11-04 12:00”

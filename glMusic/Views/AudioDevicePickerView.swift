@@ -11,7 +11,7 @@ import SwiftUI
 struct AudioDevicePickerView: View {
     @Environment(ThemeManager.self) private var themeManager
     private var deviceManager = AudioDeviceManager.shared
-    var onSelect: (() -> Void)? = nil
+    var onSelect: (() -> Void)?
 
     var body: some View {
         VStack(alignment: .leading, spacing: 12) {
@@ -140,7 +140,8 @@ struct AudioDevicePickerButton: View {
                     .font(.system(size: 18))
                     .foregroundStyle(
                         showPopover ? themeManager.accentColor :
-                        (deviceManager.currentDevice?.isBuiltIn == false ? themeManager.accentColor : (isHovered ? .primary : .secondary))
+                        (deviceManager.currentDevice?.isBuiltIn == false
+                            ? themeManager.accentColor : (isHovered ? .primary : .secondary))
                     )
                     .frame(width: 24, height: 24)
                     .contentShape(Rectangle())
@@ -150,7 +151,8 @@ struct AudioDevicePickerButton: View {
                     .font(.system(size: 20))
                     .foregroundStyle(
                         showPopover ? themeManager.accentColor :
-                        (deviceManager.currentDevice?.isBuiltIn == false ? themeManager.accentColor : (isHovered ? .white : .white.opacity(0.7)))
+                        (deviceManager.currentDevice?.isBuiltIn == false
+                            ? themeManager.accentColor : (isHovered ? .white : .white.opacity(0.7)))
                     )
                     .frame(width: 28, height: 28)
                     .contentShape(Rectangle())
@@ -170,4 +172,5 @@ struct AudioDevicePickerButton: View {
 #Preview {
     AudioDevicePickerView()
         .environment(ThemeManager.shared)
+        .environment(LanguageManager.shared)
 }

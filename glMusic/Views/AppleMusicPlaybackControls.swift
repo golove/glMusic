@@ -46,7 +46,7 @@ struct AppleMusicChevronConveyorView: View, Animatable {
     }
 
     var body: some View {
-        let d = size * 0.54
+        let distance = size * 0.54
         let dir: CGFloat = isForward ? 1.0 : -1.0
         let triSize = size * 0.70
         let step = floor(progress)
@@ -59,14 +59,14 @@ struct AppleMusicChevronConveyorView: View, Animatable {
                 .rotationEffect(isForward ? .zero : .degrees(180))
                 .scaleEffect(max(0.2, 1.0 - localP * 0.35))
                 .opacity(max(0, 1.0 - Double(localP) * 1.3))
-                .offset(x: (isForward ? (d * 0.5) : (-d * 0.5)) + dir * localP * d)
+                .offset(x: (isForward ? (distance * 0.5) : (-distance * 0.5)) + dir * localP * distance)
                 .accessibilityHidden(true)
 
             // 推进箭头 (从后位推进至前位)
             Image(systemName: "play.fill")
                 .font(.system(size: triSize, weight: .semibold))
                 .rotationEffect(isForward ? .zero : .degrees(180))
-                .offset(x: (isForward ? (-d * 0.5) : (d * 0.5)) + dir * localP * d)
+                .offset(x: (isForward ? (-distance * 0.5) : (distance * 0.5)) + dir * localP * distance)
                 .accessibilityHidden(true)
 
             // 补位新箭头 (从后方深处渐入补位)
@@ -75,7 +75,7 @@ struct AppleMusicChevronConveyorView: View, Animatable {
                 .rotationEffect(isForward ? .zero : .degrees(180))
                 .scaleEffect(min(1.0, 0.65 + localP * 0.35))
                 .opacity(min(1.0, max(0, Double(localP) * 1.3)))
-                .offset(x: (isForward ? (-d * 1.5) : (d * 1.5)) + dir * localP * d)
+                .offset(x: (isForward ? (-distance * 1.5) : (distance * 1.5)) + dir * localP * distance)
                 .accessibilityHidden(true)
         }
         .frame(width: size * 1.4, height: size)

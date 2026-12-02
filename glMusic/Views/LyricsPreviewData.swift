@@ -15,18 +15,18 @@ struct LyricsPreviewData {
         player.currentSong = APISong(
             id: 123456,
             name: "如愿",
-            ar: [
+            artists: [
                 APIArtistBrief(
                     id: 1,
                     name: "王菲",
                     picUrl: nil
                 )
             ],
-            al: nil,
-            dt: 254_000
+            album: nil,
+            duration: 254_000
         )
 
-       
+
         player.lyrics = [
             LyricLine(
                 time: 48,

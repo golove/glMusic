@@ -4,11 +4,11 @@ import XCTest
 final class SleepTimerTests: XCTestCase {
 
     override func setUp() async throws {
-        await SleepTimerManager.shared.cancel()
+        SleepTimerManager.shared.cancel()
     }
 
     override func tearDown() async throws {
-        await SleepTimerManager.shared.cancel()
+        SleepTimerManager.shared.cancel()
     }
 
     func testInitialState() async {

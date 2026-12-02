@@ -10,8 +10,8 @@ import SwiftUI
 /// Apple Music 风格通用歌曲行组件，统一聚合播放、悬停、喜欢、下载、右键操作菜单
 struct UnifiedSongRow: View {
     let song: APISong
-    var index: Int? = nil
-    var allSongs: [APISong]? = nil
+    var index: Int?
+    var allSongs: [APISong]?
     var showCover: Bool = true
     var showArtist: Bool = true
     var showAlbum: Bool = true
@@ -19,8 +19,8 @@ struct UnifiedSongRow: View {
     var albumWidth: CGFloat = 160
     var horizontalPadding: CGFloat = 24
     var verticalPadding: CGFloat = 6
-    var onTap: (() -> Void)? = nil
-    var onDeleteFromPlaylist: (() -> Void)? = nil
+    var onTap: (() -> Void)?
+    var onDeleteFromPlaylist: (() -> Void)?
 
     @Environment(PlayerManager.self) private var player
     @Environment(ThemeManager.self) private var themeManager

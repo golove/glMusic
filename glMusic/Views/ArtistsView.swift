@@ -69,7 +69,7 @@ struct ArtistsView: View {
 
 struct APIArtistRow: View, Equatable {
     let artist: APIArtistDetail
-    var onSelect: (() -> Void)? = nil
+    var onSelect: (() -> Void)?
     @State private var isHovered = false
 
     static func == (lhs: APIArtistRow, rhs: APIArtistRow) -> Bool {
@@ -118,4 +118,7 @@ struct APIArtistRow: View, Equatable {
 
 #Preview {
     ArtistsView()
+        .environment(PlayerManager())
+        .environment(ThemeManager.shared)
+        .environment(LanguageManager.shared)
 }

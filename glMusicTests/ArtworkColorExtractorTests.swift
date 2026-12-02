@@ -9,10 +9,10 @@ final class ArtworkColorExtractorTests: XCTestCase {
 
         XCTAssertEqual(palette.colors.count, 4)
         for color in palette.colors {
-            var r: CGFloat = 0, g: CGFloat = 0, b: CGFloat = 0, a: CGFloat = 0
-            color.usingColorSpace(.sRGB)?.getRed(&r, green: &g, blue: &b, alpha: &a)
+            var redComponent: CGFloat = 0, greenComponent: CGFloat = 0, blueComponent: CGFloat = 0, alphaComponent: CGFloat = 0
+            color.usingColorSpace(.sRGB)?.getRed(&redComponent, green: &greenComponent, blue: &blueComponent, alpha: &alphaComponent)
             // 确保色彩明快，不是死黑或无特征极深色 (RGB 总和 > 0.6)
-            XCTAssertGreaterThan(r + g + b, 0.6)
+            XCTAssertGreaterThan(redComponent + greenComponent + blueComponent, 0.6)
         }
 
         var baseR: CGFloat = 0, baseG: CGFloat = 0, baseB: CGFloat = 0, baseA: CGFloat = 0
@@ -36,10 +36,10 @@ final class ArtworkColorExtractorTests: XCTestCase {
         XCTAssertEqual(palette.colors.count, 4)
 
         // 验证主色经过 Apple Music 生动度映射后具有高饱和度与充足明度
-        var h: CGFloat = 0, s: CGFloat = 0, b: CGFloat = 0, a: CGFloat = 0
-        palette.primary.getHue(&h, saturation: &s, brightness: &b, alpha: &a)
-        XCTAssertGreaterThanOrEqual(s, 0.65)
-        XCTAssertGreaterThanOrEqual(b, 0.50)
+        var hueComponent: CGFloat = 0, saturationComponent: CGFloat = 0, brightnessComponent: CGFloat = 0, alphaComponent: CGFloat = 0
+        palette.primary.getHue(&hueComponent, saturation: &saturationComponent, brightness: &brightnessComponent, alpha: &alphaComponent)
+        XCTAssertGreaterThanOrEqual(saturationComponent, 0.65)
+        XCTAssertGreaterThanOrEqual(brightnessComponent, 0.50)
     }
 
     func testCacheHitForSameSongId() {

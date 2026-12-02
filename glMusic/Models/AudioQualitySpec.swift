@@ -74,8 +74,8 @@ public struct AudioQualitySpec: Equatable, Sendable, Codable {
 
     public var formattedSize: String {
         guard size > 0 else { return "" }
-        let mb = Double(size) / (1024.0 * 1024.0)
-        return String(format: "%.1f MB", mb)
+        let megabytes = Double(size) / (1024.0 * 1024.0)
+        return String(format: "%.1f MB", megabytes)
     }
 
     public var technicalSummary: String {
@@ -89,7 +89,7 @@ public struct AudioQualitySpec: Equatable, Sendable, Codable {
     }
 }
 
-extension SoundQualityType: Identifiable {
+extension SoundQualityType: @retroactive Identifiable {
     public var id: String { rawValue }
 
     public var title: String {

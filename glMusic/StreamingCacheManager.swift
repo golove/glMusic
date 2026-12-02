@@ -34,7 +34,7 @@ actor StreamingCacheManager {
         self.cacheDirectory = dir
         self.indexFileURL = dir.appendingPathComponent("streaming_cache_index.json")
 
-        loadIndex()
+        self.records = Self.loadIndex(from: indexFileURL)
     }
 
     /// 查询本地是否已缓存该在线音频并已校验存在
@@ -128,7 +128,8 @@ actor StreamingCacheManager {
             )
 
             #if DEBUG
-            print("💾 [glMusic] 在线音频流已自动完成本地磁盘缓存 (ID: \(songId), 大小: \(ByteCountFormatter.string(fromByteCount: fileSize, countStyle: .file)))")
+            let formattedSize = ByteCountFormatter.string(fromByteCount: fileSize, countStyle: .file)
+            print("💾 [glMusic] 在线音频流已自动完成本地磁盘缓存 (ID: \(songId), 大小: \(formattedSize))")
             #endif
 
             pruneIfNeeded()
@@ -188,15 +189,17 @@ actor StreamingCacheManager {
         }
     }
 
-    private func loadIndex() {
+    private nonisolated static func loadIndex(from indexFileURL: URL) -> [Int: CacheRecord] {
         guard FileManager.default.fileExists(atPath: indexFileURL.path),
               let data = try? Data(contentsOf: indexFileURL),
               let list = try? JSONDecoder().decode([CacheRecord].self, from: data) else {
-            return
+            return [:]
         }
+        var loaded: [Int: CacheRecord] = [:]
         for item in list {
-            records[item.songId] = item
+            loaded[item.songId] = item
         }
+        return loaded
     }
 
     private func saveIndex() {

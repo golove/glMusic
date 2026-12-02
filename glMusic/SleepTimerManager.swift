@@ -16,7 +16,7 @@ enum SleepTimerOption: Equatable, Hashable, Identifiable {
     var id: String {
         switch self {
         case .off: return "off"
-        case .minutes(let m): return "min_\(m)"
+        case .minutes(let mins): return "min_\(mins)"
         case .endOfSong: return "end_of_song"
         }
     }
@@ -25,8 +25,8 @@ enum SleepTimerOption: Equatable, Hashable, Identifiable {
         switch self {
         case .off:
             return "关闭".localized
-        case .minutes(let m):
-            return String(format: "%d 分钟".localized, m)
+        case .minutes(let mins):
+            return String(format: "%d 分钟".localized, mins)
         case .endOfSong:
             return "播完当前歌曲".localized
         }
@@ -55,9 +55,9 @@ final class SleepTimerManager {
         case .endOfSong:
             return "播完即停".localized
         case .minutes:
-            let m = remainingSeconds / 60
-            let s = remainingSeconds % 60
-            return String(format: "%02d:%02d", m, s)
+            let minutes = remainingSeconds / 60
+            let seconds = remainingSeconds % 60
+            return String(format: "%02d:%02d", minutes, seconds)
         }
     }
 
@@ -69,8 +69,8 @@ final class SleepTimerManager {
         case .endOfSong:
             return "1曲".localized
         case .minutes:
-            let m = max(1, Int(ceil(Double(remainingSeconds) / 60.0)))
-            return "\(m)m"
+            let minutes = max(1, Int(ceil(Double(remainingSeconds) / 60.0)))
+            return "\(minutes)m"
         }
     }
 
@@ -109,8 +109,8 @@ final class SleepTimerManager {
         fadeTimer?.invalidate()
         fadeTimer = nil
 
-        if let orig = originalVolume, let p = player {
-            p.volume = orig
+        if let orig = originalVolume, let playerInstance = player {
+            playerInstance.volume = orig
         }
         originalVolume = nil
         activeOption = .off
@@ -119,8 +119,8 @@ final class SleepTimerManager {
 
     /// 歌曲播放结束时调用（用于「播完当前歌曲」选项）
     func handleSongEnded() {
-        guard activeOption == .endOfSong, let p = player else { return }
-        p.pause()
+        guard activeOption == .endOfSong, let playerInstance = player else { return }
+        playerInstance.pause()
         cancel()
     }
 
@@ -143,26 +143,27 @@ final class SleepTimerManager {
     }
 
     private func startSmoothFadeOut() {
-        guard let p = player, originalVolume == nil else { return }
-        let currentVol = p.volume
+        guard let playerInstance = player, originalVolume == nil else { return }
+        let currentVol = playerInstance.volume
         self.originalVolume = currentVol
 
         var step = 0
         let totalSteps = 20 // 每 0.5s 一步，共 10s
         fadeTimer?.invalidate()
-        fadeTimer = Timer.scheduledTimer(withTimeInterval: 0.5, repeats: true) { [weak self] t in
-            Task { @MainActor [weak self] in
-                guard let self = self, let p = self.player else {
-                    t.invalidate()
+        fadeTimer = Timer.scheduledTimer(withTimeInterval: 0.5, repeats: true) { [weak self] _ in
+            MainActor.assumeIsolated {
+                guard let self = self, let pInstance = self.player else {
+                    self?.fadeTimer?.invalidate()
+                    self?.fadeTimer = nil
                     return
                 }
                 step += 1
                 let progress = Double(step) / Double(totalSteps)
                 let newVol = max(0.0, currentVol * (1.0 - progress))
-                p.volume = newVol
+                pInstance.volume = newVol
 
                 if step >= totalSteps {
-                    t.invalidate()
+                    self.fadeTimer?.invalidate()
                     self.fadeTimer = nil
                 }
             }
@@ -175,10 +176,10 @@ final class SleepTimerManager {
         fadeTimer?.invalidate()
         fadeTimer = nil
 
-        if let p = player {
-            p.pause()
+        if let playerInstance = player {
+            playerInstance.pause()
             if let orig = originalVolume {
-                p.volume = orig
+                playerInstance.volume = orig
             }
         }
 

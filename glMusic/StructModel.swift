@@ -49,8 +49,8 @@ struct IndexedCollection<Base: RandomAccessCollection>: RandomAccessCollection {
     var startIndex: Index { base.startIndex }
     var endIndex: Index { base.endIndex }
 
-    func index(after i: Index) -> Index { base.index(after: i) }
-    func index(before i: Index) -> Index { base.index(before: i) }
+    func index(after idx: Index) -> Index { base.index(after: idx) }
+    func index(before idx: Index) -> Index { base.index(before: idx) }
 
     subscript(position: Index) -> Element {
         let offset = base.distance(from: base.startIndex, to: position)

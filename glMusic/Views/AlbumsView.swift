@@ -91,8 +91,8 @@ struct AlbumsView: View {
 
 struct AlbumGridCard: View, Equatable {
     let album: APIAlbumDetail
-    var onSelect: (() -> Void)? = nil
-    var onPlay: (() -> Void)? = nil
+    var onSelect: (() -> Void)?
+    var onPlay: (() -> Void)?
 
     @State private var isHovering = false
     @State private var isLoadingSongs = false
@@ -151,9 +151,9 @@ struct AlbumGridCard: View, Equatable {
                     .transition(.opacity)
                 }
             }
-            .onHover { h in
+            .onHover { isHovered in
                 withAnimation(.easeInOut(duration: 0.15)) {
-                    isHovering = h
+                    isHovering = isHovered
                 }
             }
             .onTapGesture {
@@ -190,4 +190,7 @@ struct AlbumGridCard: View, Equatable {
 
 #Preview {
     AlbumsView()
+        .environment(PlayerManager())
+        .environment(ThemeManager.shared)
+        .environment(LanguageManager.shared)
 }

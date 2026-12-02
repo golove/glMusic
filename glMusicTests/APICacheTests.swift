@@ -38,14 +38,14 @@ final class APICacheTests: XCTestCase {
     func testRemoveAndClearAll() async {
         let key1 = "test_k1"
         let key2 = "test_k2"
-        let p1 = TestPayload(id: 1, title: "P1")
-        let p2 = TestPayload(id: 2, title: "P2")
+        let payload1 = TestPayload(id: 1, title: "P1")
+        let payload2 = TestPayload(id: 2, title: "P2")
 
-        await APICache.shared.set(key1, value: p1, ttl: 60)
-        await APICache.shared.set(key2, value: p2, ttl: 60)
+        await APICache.shared.set(key1, value: payload1, ttl: 60)
+        await APICache.shared.set(key2, value: payload2, ttl: 60)
 
         let read1: TestPayload? = await APICache.shared.get(key1)
-        XCTAssertEqual(read1, p1)
+        XCTAssertEqual(read1, payload1)
 
         await APICache.shared.remove(key1)
         let readRemoved: TestPayload? = await APICache.shared.get(key1)
@@ -53,7 +53,7 @@ final class APICacheTests: XCTestCase {
 
         // key2 仍然存在
         let read2: TestPayload? = await APICache.shared.get(key2)
-        XCTAssertEqual(read2, p2)
+        XCTAssertEqual(read2, payload2)
 
         // 清空所有
         await APICache.shared.clearAll()

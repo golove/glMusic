@@ -177,7 +177,7 @@ struct PlayLikedMusicIntent: AppIntent {
 
 // MARK: - 8. macOS Shortcuts & Siri 聚焦搜索捷径提供商 (AppShortcutsProvider)
 
-struct glMusicShortcutsProvider: AppShortcutsProvider {
+struct GlMusicShortcutsProvider: AppShortcutsProvider {
     static var appShortcuts: [AppShortcut] {
         AppShortcut(
             intent: PlayMusicIntent(),

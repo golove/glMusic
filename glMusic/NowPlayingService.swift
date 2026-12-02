@@ -57,8 +57,8 @@ final class NowPlayingService {
 
     /// 异步预生成高斯模糊背景小图 (140x140，基于 CGImage 硬件直读，消除 TIFF 格式转换与大内存分配)
     nonisolated static func generateBlurredArtwork(from image: NSImage) -> NSImage? {
-        guard let cg = image.cgImage(forProposedRect: nil, context: nil, hints: nil) else { return nil }
-        let ciImage = CIImage(cgImage: cg)
+        guard let coreGraphicsImage = image.cgImage(forProposedRect: nil, context: nil, hints: nil) else { return nil }
+        let ciImage = CIImage(cgImage: coreGraphicsImage)
 
         let extent = ciImage.extent
         guard extent.width > 0 && extent.height > 0 else { return nil }

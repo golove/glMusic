@@ -10,7 +10,7 @@ import SwiftUI
 /// 清新主题切换卡片与选择器组件
 struct ThemePickerView: View {
     @Environment(ThemeManager.self) private var themeManager
-    var onSelect: (() -> Void)? = nil
+    var onSelect: (() -> Void)?
 
     var body: some View {
         VStack(alignment: .leading, spacing: 14) {
@@ -143,4 +143,5 @@ struct ThemePickerButton: View {
 #Preview {
     ThemePickerView()
         .environment(ThemeManager.shared)
+        .environment(LanguageManager.shared)
 }

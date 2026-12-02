@@ -29,7 +29,7 @@ struct DailyRecommendView: View {
 
     var body: some View {
         VStack{
-            
+
             ScrollView {
                 if isLoading {
                     ProgressView("加载每日推荐...".localized)
@@ -75,7 +75,7 @@ struct DailyRecommendView: View {
         .safeAreaInset(edge: .top, spacing: 0) {
             // 顶部常驻固定导航栏 (不随下方列表滚动)
             VStack{
-               
+
                 headerSection
                     .padding(.horizontal, 24)
                     .padding(.top, 16)
@@ -99,8 +99,8 @@ struct DailyRecommendView: View {
             .background(.ultraThinMaterial)
             .zIndex(2)
         }
-        
-           
+
+
         .task { await loadDailySongs() }
     }
 
@@ -111,7 +111,11 @@ struct DailyRecommendView: View {
             // Calendar style Artwork
             ZStack {
                 RoundedRectangle(cornerRadius: 16)
-                    .fill(LinearGradient(colors: themeManager.currentTheme.gradientColors, startPoint: .topLeading, endPoint: .bottomTrailing))
+                    .fill(LinearGradient(
+                        colors: themeManager.currentTheme.gradientColors,
+                        startPoint: .topLeading,
+                        endPoint: .bottomTrailing
+                    ))
                     .frame(width: 140, height: 140)
                     .shadow(color: themeManager.accentColor.opacity(0.3), radius: 12, y: 6)
 
@@ -140,9 +144,9 @@ struct DailyRecommendView: View {
                 Text("符合你口味的专属歌单 · 每日 6:00 更新".localized)
                     .font(.system(size: 13))
                     .foregroundStyle(.secondary)
-                
+
                 Spacer()
-                
+
                 // Action: Play all & Download
                 PlaybackActionBar(
                     songs: songs,
@@ -152,7 +156,7 @@ struct DailyRecommendView: View {
                 .padding(.bottom, 12)
             }
 
-       
+
         }
     }
 

@@ -20,7 +20,9 @@ struct AudioQualityBadgeView: View {
         player.currentAudioSpec ?? AudioQualitySpec(
             level: player.soundQuality.rawValue,
             format: (player.soundQuality == .hires || player.soundQuality == .lossless) ? "FLAC" : "MP3",
-            bitrate: player.soundQuality == .hires ? 1411200 : (player.soundQuality == .lossless ? 960000 : (player.soundQuality == .exhigh ? 320000 : 128000)),
+            bitrate: player.soundQuality == .hires ? 1411200 :
+                (player.soundQuality == .lossless ? 960000 :
+                (player.soundQuality == .exhigh ? 320000 : 128000)),
             sampleRate: player.soundQuality == .hires ? 96000 : 44100,
             bitDepth: player.soundQuality == .hires ? 24 : 16,
             size: 0
@@ -54,7 +56,10 @@ struct AudioQualityBadgeView: View {
                     .font(.system(size: compact ? 8 : 10, weight: .bold))
                     .foregroundStyle(
                         LinearGradient(
-                            colors: [Color(red: 1.0, green: 0.90, blue: 0.50), Color(red: 0.98, green: 0.70, blue: 0.25)],
+                            colors: [
+                                Color(red: 1.0, green: 0.90, blue: 0.50),
+                                Color(red: 0.98, green: 0.70, blue: 0.25)
+                            ],
                             startPoint: .topLeading,
                             endPoint: .bottomTrailing
                         )
@@ -67,7 +72,9 @@ struct AudioQualityBadgeView: View {
 
             Text(isHiRes ? "Hi-Res" : (isLossless ? "无损".localized : (activeSpec.bitrate >= 300000 ? "320K" : "128K")))
                 .font(.system(size: compact ? 9 : 11, weight: .heavy, design: .rounded))
-                .foregroundStyle(isHiRes ? Color(red: 1.0, green: 0.88, blue: 0.52) : (isLossless ? .white : .secondary))
+                .foregroundStyle(
+                    isHiRes ? Color(red: 1.0, green: 0.88, blue: 0.52) : (isLossless ? .white : .secondary)
+                )
         }
         .padding(.horizontal, compact ? 6 : 8)
         .padding(.vertical, compact ? 2 : 3.5)
@@ -140,16 +147,28 @@ private struct AudioQualityPopoverView: View {
             HStack(alignment: .center, spacing: 10) {
                 ZStack {
                     Circle()
-                        .fill(spec.isHiRes ? Color.orange.opacity(0.18) : (spec.isLossless ? Color.blue.opacity(0.18) : Color.gray.opacity(0.18)))
+                        .fill(
+                            spec.isHiRes ? Color.orange.opacity(0.18) :
+                                (spec.isLossless ? Color.blue.opacity(0.18) : Color.gray.opacity(0.18))
+                        )
                         .frame(width: 36, height: 36)
 
-                    Image(systemName: spec.isHiRes ? "sparkles" : (spec.isLossless ? "waveform.badge.magnifyingglass" : "music.note"))
+                    Image(
+                        systemName: spec.isHiRes ? "sparkles" :
+                            (spec.isLossless ? "waveform.badge.magnifyingglass" : "music.note")
+                    )
                         .font(.system(size: 16, weight: .bold))
-                        .foregroundStyle(spec.isHiRes ? Color(red: 1.0, green: 0.78, blue: 0.28) : (spec.isLossless ? themeManager.accentColor : .secondary))
+                        .foregroundStyle(
+                            spec.isHiRes ? Color(red: 1.0, green: 0.78, blue: 0.28) :
+                                (spec.isLossless ? themeManager.accentColor : .secondary)
+                        )
                 }
 
                 VStack(alignment: .leading, spacing: 2) {
-                    Text(spec.isHiRes ? "Hi-Res 高解析度无损".localized : (spec.isLossless ? "CD 级纯净无损".localized : "高保真音频".localized))
+                    Text(
+                        spec.isHiRes ? "Hi-Res 高解析度无损".localized :
+                            (spec.isLossless ? "CD 级纯净无损".localized : "高保真音频".localized)
+                    )
                         .font(.system(size: 14, weight: .bold))
 
                     Text(spec.technicalSummary)
@@ -213,7 +232,9 @@ private struct AudioQualityPopoverView: View {
                                 HStack(spacing: 6) {
                                     Text(tier.title)
                                         .font(.system(size: 13, weight: .medium))
-                                        .foregroundStyle(player.soundQuality == tier ? themeManager.accentColor : .primary)
+                                        .foregroundStyle(
+                                            player.soundQuality == tier ? themeManager.accentColor : .primary
+                                        )
 
                                     if tier.isHiRes {
                                         Text("HI-RES")

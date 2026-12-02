@@ -12,7 +12,7 @@ import Foundation
 enum AppLanguage: String, CaseIterable, Identifiable {
     case system = "system"
     case zhHans = "zh-Hans"
-    case en = "en"
+    case english = "en"
     case zhHant = "zh-Hant"
 
     var id: String { rawValue }
@@ -23,7 +23,7 @@ enum AppLanguage: String, CaseIterable, Identifiable {
             return LanguageManager.shared.localized("跟随系统")
         case .zhHans:
             return "简体中文"
-        case .en:
+        case .english:
             return "English"
         case .zhHant:
             return "繁體中文"
@@ -36,7 +36,7 @@ enum AppLanguage: String, CaseIterable, Identifiable {
             return LanguageManager.shared.localized("系统")
         case .zhHans:
             return "简中"
-        case .en:
+        case .english:
             return "EN"
         case .zhHant:
             return "繁中"
@@ -49,7 +49,7 @@ enum AppLanguage: String, CaseIterable, Identifiable {
             return "System"
         case .zhHans:
             return "简体中文"
-        case .en:
+        case .english:
             return "English"
         case .zhHant:
             return "繁體中文"
@@ -70,7 +70,7 @@ enum AppLanguage: String, CaseIterable, Identifiable {
             }
         case .zhHans:
             return "zh-Hans"
-        case .en:
+        case .english:
             return "en"
         case .zhHant:
             return "zh-Hant"

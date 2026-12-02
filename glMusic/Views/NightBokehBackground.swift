@@ -42,31 +42,88 @@ struct NightBokehBackground: View {
     /// 19 个精心布局的夜景散景光斑（远景柔光、中景柔球、具象清晰光圈、近景晶莹亮点）
     private let spots: [BokehSpot] = [
         // MARK: - 1. 远景大光晕 (构建夜景基底氛围色调)
-        BokehSpot(id: 1,  xRatio: 0.82, yRatio: 0.15, diameter: 290, blurRadius: 50, baseOpacity: 0.12, colorType: 0, style: .diffuseCloud, driftRange: CGSize(width: 14, height: -12)),
-        BokehSpot(id: 2,  xRatio: 0.15, yRatio: 0.20, diameter: 230, blurRadius: 44, baseOpacity: 0.10, colorType: 1, style: .diffuseCloud, driftRange: CGSize(width: -10, height: 12)),
-        BokehSpot(id: 3,  xRatio: 0.50, yRatio: 0.70, diameter: 260, blurRadius: 52, baseOpacity: 0.09, colorType: 0, style: .diffuseCloud, driftRange: CGSize(width: 12, height: 14)),
-        BokehSpot(id: 4,  xRatio: 0.88, yRatio: 0.82, diameter: 250, blurRadius: 46, baseOpacity: 0.11, colorType: 1, style: .diffuseCloud, driftRange: CGSize(width: -12, height: -10)),
+        BokehSpot(
+            id: 1, xRatio: 0.82, yRatio: 0.15, diameter: 290, blurRadius: 50,
+            baseOpacity: 0.12, colorType: 0, style: .diffuseCloud, driftRange: CGSize(width: 14, height: -12)
+        ),
+        BokehSpot(
+            id: 2, xRatio: 0.15, yRatio: 0.20, diameter: 230, blurRadius: 44,
+            baseOpacity: 0.10, colorType: 1, style: .diffuseCloud, driftRange: CGSize(width: -10, height: 12)
+        ),
+        BokehSpot(
+            id: 3, xRatio: 0.50, yRatio: 0.70, diameter: 260, blurRadius: 52,
+            baseOpacity: 0.09, colorType: 0, style: .diffuseCloud, driftRange: CGSize(width: 12, height: 14)
+        ),
+        BokehSpot(
+            id: 4, xRatio: 0.88, yRatio: 0.82, diameter: 250, blurRadius: 46,
+            baseOpacity: 0.11, colorType: 1, style: .diffuseCloud, driftRange: CGSize(width: -12, height: -10)
+        ),
 
         // MARK: - 2. 中景经典焦外柔光球 (柔和景深)
-        BokehSpot(id: 5,  xRatio: 0.70, yRatio: 0.28, diameter: 130, blurRadius: 22, baseOpacity: 0.15, colorType: 1, style: .softOrb, driftRange: CGSize(width: -14, height: 10)),
-        BokehSpot(id: 6,  xRatio: 0.08, yRatio: 0.48, diameter: 110, blurRadius: 18, baseOpacity: 0.14, colorType: 0, style: .softOrb, driftRange: CGSize(width: 12, height: -8)),
-        BokehSpot(id: 7,  xRatio: 0.32, yRatio: 0.62, diameter: 120, blurRadius: 20, baseOpacity: 0.13, colorType: 1, style: .softOrb, driftRange: CGSize(width: -10, height: 12)),
-        BokehSpot(id: 8,  xRatio: 0.78, yRatio: 0.75, diameter: 135, blurRadius: 22, baseOpacity: 0.14, colorType: 0, style: .softOrb, driftRange: CGSize(width: 12, height: -12)),
+        BokehSpot(
+            id: 5, xRatio: 0.70, yRatio: 0.28, diameter: 130, blurRadius: 22,
+            baseOpacity: 0.15, colorType: 1, style: .softOrb, driftRange: CGSize(width: -14, height: 10)
+        ),
+        BokehSpot(
+            id: 6, xRatio: 0.08, yRatio: 0.48, diameter: 110, blurRadius: 18,
+            baseOpacity: 0.14, colorType: 0, style: .softOrb, driftRange: CGSize(width: 12, height: -8)
+        ),
+        BokehSpot(
+            id: 7, xRatio: 0.32, yRatio: 0.62, diameter: 120, blurRadius: 20,
+            baseOpacity: 0.13, colorType: 1, style: .softOrb, driftRange: CGSize(width: -10, height: 12)
+        ),
+        BokehSpot(
+            id: 8, xRatio: 0.78, yRatio: 0.75, diameter: 135, blurRadius: 22,
+            baseOpacity: 0.14, colorType: 0, style: .softOrb, driftRange: CGSize(width: 12, height: -12)
+        ),
 
         // MARK: - 3. 具象清晰光斑 (稍微没那么虚、轮廓清晰、带微亮边缘光圈的大光圈散景)
-        BokehSpot(id: 9,  xRatio: 0.78, yRatio: 0.18, diameter: 74,  blurRadius: 2.0, baseOpacity: 0.17, colorType: 0, style: .crispDisc, driftRange: CGSize(width: -10, height: 8)),
-        BokehSpot(id: 10, xRatio: 0.86, yRatio: 0.32, diameter: 54,  blurRadius: 1.5, baseOpacity: 0.21, colorType: 1, style: .crispDisc, driftRange: CGSize(width: 8, height: -10)),
-        BokehSpot(id: 11, xRatio: 0.68, yRatio: 0.40, diameter: 88,  blurRadius: 2.2, baseOpacity: 0.15, colorType: 2, style: .crispDisc, driftRange: CGSize(width: -8, height: -8)),
-        BokehSpot(id: 12, xRatio: 0.18, yRatio: 0.35, diameter: 62,  blurRadius: 1.8, baseOpacity: 0.18, colorType: 0, style: .crispDisc, driftRange: CGSize(width: 10, height: 8)),
-        BokehSpot(id: 13, xRatio: 0.25, yRatio: 0.72, diameter: 68,  blurRadius: 2.0, baseOpacity: 0.16, colorType: 2, style: .crispDisc, driftRange: CGSize(width: -8, height: 10)),
-        BokehSpot(id: 14, xRatio: 0.62, yRatio: 0.82, diameter: 80,  blurRadius: 2.2, baseOpacity: 0.15, colorType: 1, style: .crispDisc, driftRange: CGSize(width: 8, height: -10)),
-        BokehSpot(id: 15, xRatio: 0.92, yRatio: 0.58, diameter: 48,  blurRadius: 1.5, baseOpacity: 0.22, colorType: 0, style: .crispDisc, driftRange: CGSize(width: -6, height: 6)),
+//        BokehSpot(
+//            id: 9, xRatio: 0.78, yRatio: 0.18, diameter: 74, blurRadius: 2.0,
+//            baseOpacity: 0.17, colorType: 0, style: .crispDisc, driftRange: CGSize(width: -10, height: 8)
+//        ),
+//        BokehSpot(
+//            id: 10, xRatio: 0.86, yRatio: 0.32, diameter: 54, blurRadius: 1.5,
+//            baseOpacity: 0.21, colorType: 1, style: .crispDisc, driftRange: CGSize(width: 8, height: -10)
+//        ),
+//        BokehSpot(
+//            id: 11, xRatio: 0.68, yRatio: 0.40, diameter: 88, blurRadius: 2.2,
+//            baseOpacity: 0.15, colorType: 2, style: .crispDisc, driftRange: CGSize(width: -8, height: -8)
+//        ),
+//        BokehSpot(
+//            id: 12, xRatio: 0.18, yRatio: 0.35, diameter: 62, blurRadius: 1.8,
+//            baseOpacity: 0.18, colorType: 0, style: .crispDisc, driftRange: CGSize(width: 10, height: 8)
+//        ),
+//        BokehSpot(
+//            id: 13, xRatio: 0.25, yRatio: 0.72, diameter: 68, blurRadius: 2.0,
+//            baseOpacity: 0.16, colorType: 2, style: .crispDisc, driftRange: CGSize(width: -8, height: 10)
+//        ),
+//        BokehSpot(
+//            id: 14, xRatio: 0.62, yRatio: 0.82, diameter: 80, blurRadius: 2.2,
+//            baseOpacity: 0.15, colorType: 1, style: .crispDisc, driftRange: CGSize(width: 8, height: -10)
+//        ),
+//        BokehSpot(
+//            id: 15, xRatio: 0.92, yRatio: 0.58, diameter: 48, blurRadius: 1.5,
+//            baseOpacity: 0.22, colorType: 0, style: .crispDisc, driftRange: CGSize(width: -6, height: 6)
+//        ),
 
         // MARK: - 4. 近景晶莹微光点 (锐利微星芒、车灯反光)
-        BokehSpot(id: 16, xRatio: 0.94, yRatio: 0.18, diameter: 30,  blurRadius: 2.5, baseOpacity: 0.34, colorType: 2, style: .crispDisc, driftRange: CGSize(width: 6, height: -6)),
-        BokehSpot(id: 17, xRatio: 0.64, yRatio: 0.20, diameter: 36,  blurRadius: 3.0, baseOpacity: 0.30, colorType: 2, style: .softOrb, driftRange: CGSize(width: -8, height: 8)),
-        BokehSpot(id: 18, xRatio: 0.20, yRatio: 0.82, diameter: 26,  blurRadius: 2.0, baseOpacity: 0.36, colorType: 2, style: .crispDisc, driftRange: CGSize(width: 6, height: 8)),
-        BokehSpot(id: 19, xRatio: 0.45, yRatio: 0.88, diameter: 34,  blurRadius: 2.8, baseOpacity: 0.28, colorType: 0, style: .softOrb, driftRange: CGSize(width: -6, height: -8)),
+//        BokehSpot(
+//            id: 16, xRatio: 0.94, yRatio: 0.18, diameter: 30, blurRadius: 2.5,
+//            baseOpacity: 0.34, colorType: 2, style: .crispDisc, driftRange: CGSize(width: 6, height: -6)
+//        ),
+//        BokehSpot(
+//            id: 17, xRatio: 0.64, yRatio: 0.20, diameter: 36, blurRadius: 3.0,
+//            baseOpacity: 0.30, colorType: 2, style: .softOrb, driftRange: CGSize(width: -8, height: 8)
+//        ),
+//        BokehSpot(
+//            id: 18, xRatio: 0.20, yRatio: 0.82, diameter: 26, blurRadius: 2.0,
+//            baseOpacity: 0.36, colorType: 2, style: .crispDisc, driftRange: CGSize(width: 6, height: 8)
+//        ),
+//        BokehSpot(
+//            id: 19, xRatio: 0.45, yRatio: 0.88, diameter: 34, blurRadius: 2.8,
+//            baseOpacity: 0.28, colorType: 0, style: .softOrb, driftRange: CGSize(width: -6, height: -8)
+//        )
     ]
 
     var body: some View {

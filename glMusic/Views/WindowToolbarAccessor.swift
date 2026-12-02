@@ -56,7 +56,8 @@ struct WindowToolbarAccessor: NSViewRepresentable {
         // 查找底层 NSSplitView 与 NSSplitViewController 并固定侧边栏尺寸
         if let splitView = findSplitView(in: window.contentView) {
             // 使用 AppKit 公共 API 限制侧栏尺寸并禁止折叠。
-            let splitVC = (splitView.delegate as? NSSplitViewController) ?? findSplitViewController(in: window.contentViewController)
+            let splitVC = (splitView.delegate as? NSSplitViewController)
+                ?? findSplitViewController(in: window.contentViewController)
             if let sidebarItem = splitVC?.splitViewItems.first {
                 sidebarItem.minimumThickness = 220
                 sidebarItem.maximumThickness = 220
@@ -90,12 +91,12 @@ struct WindowToolbarAccessor: NSViewRepresentable {
         return nil
     }
 
-    private func findSplitViewController(in vc: NSViewController?) -> NSSplitViewController? {
-        guard let vc = vc else { return nil }
-        if let split = vc as? NSSplitViewController {
+    private func findSplitViewController(in viewController: NSViewController?) -> NSSplitViewController? {
+        guard let viewController = viewController else { return nil }
+        if let split = viewController as? NSSplitViewController {
             return split
         }
-        for child in vc.children {
+        for child in viewController.children {
             if let found = findSplitViewController(in: child) {
                 return found
             }
@@ -113,13 +114,16 @@ final class ThinScrollerConfigurator {
         guard !didConfigure else { return }
         didConfigure = true
 
+        // Preview 环境下跳过 ObjC runtime swizzling
+        guard ProcessInfo.processInfo.environment["XCODE_RUNNING_FOR_PREVIEWS"] != "1" else { return }
+
         // 1. 强制全局 NSScrollView 采用现代 overlay 浮层滚动条样式（不挤压内容版面，浮动显示）
         let sScrollerStyle = NSSelectorFromString("scrollerStyle")
-        if let m = class_getInstanceMethod(NSScrollView.self, sScrollerStyle) {
+        if let method = class_getInstanceMethod(NSScrollView.self, sScrollerStyle) {
             let block: @convention(block) (AnyObject) -> Int = { _ in
                 return NSScroller.Style.overlay.rawValue
             }
-            method_setImplementation(m, imp_implementationWithBlock(block))
+            method_setImplementation(method, imp_implementationWithBlock(block))
         }
 
         // 2. 对 AppKit 底层所有 NSScrollerImp 类进行方法定制，使其细化、淡化
@@ -138,49 +142,49 @@ final class ThinScrollerConfigurator {
 
             // 宽度/粗细：缩减为 4.5pt 优雅细条
             let sTrackWidth = NSSelectorFromString("trackWidth")
-            if let m = class_getInstanceMethod(cls, sTrackWidth) {
+            if let method = class_getInstanceMethod(cls, sTrackWidth) {
                 let block: @convention(block) (AnyObject) -> Double = { _ in return 4.5 }
-                method_setImplementation(m, imp_implementationWithBlock(block))
+                method_setImplementation(method, imp_implementationWithBlock(block))
             }
 
             // 悬停/交互时扩展宽度：微扩至 6.0pt
             let sExpanded = NSSelectorFromString("_expandedTrackWidth")
-            if let m = class_getInstanceMethod(cls, sExpanded) {
+            if let method = class_getInstanceMethod(cls, sExpanded) {
                 let block: @convention(block) (AnyObject) -> Double = { _ in return 6.0 }
-                method_setImplementation(m, imp_implementationWithBlock(block))
+                method_setImplementation(method, imp_implementationWithBlock(block))
             }
 
             // 滚动滑块颜色：自动随浅色/深色主题自适应的高透淡雅色（0.24 透明度）
             let sColor = NSSelectorFromString("_effectiveKnobColor")
-            if let m = class_getInstanceMethod(cls, sColor) {
+            if let method = class_getInstanceMethod(cls, sColor) {
                 let block: @convention(block) (AnyObject) -> NSColor = { _ in
                     return NSColor.labelColor.withAlphaComponent(0.24)
                 }
-                method_setImplementation(m, imp_implementationWithBlock(block))
+                method_setImplementation(method, imp_implementationWithBlock(block))
             }
 
             // 背景轨道透明度：设为 0.0，消除突兀的灰色轨道底框
             let sSetTrackAlpha = NSSelectorFromString("setTrackAlpha:")
-            if let m = class_getInstanceMethod(cls, sSetTrackAlpha) {
-                let origIMP = method_getImplementation(m)
+            if let method = class_getInstanceMethod(cls, sSetTrackAlpha) {
+                let origIMP = method_getImplementation(method)
                 typealias SetAlphaFn = @convention(c) (AnyObject, Selector, Double) -> Void
                 let block: @convention(block) (AnyObject, Double) -> Void = { obj, _ in
-                    let fn = unsafeBitCast(origIMP, to: SetAlphaFn.self)
-                    fn(obj, sSetTrackAlpha, 0.0)
+                    let function = unsafeBitCast(origIMP, to: SetAlphaFn.self)
+                    function(obj, sSetTrackAlpha, 0.0)
                 }
-                method_setImplementation(m, imp_implementationWithBlock(block))
+                method_setImplementation(method, imp_implementationWithBlock(block))
             }
 
             // 滑块透明度上限：控制滑块出现时的最大透明度（淡雅半透）
             let sSetAlpha = NSSelectorFromString("setKnobAlpha:")
-            if let m = class_getInstanceMethod(cls, sSetAlpha) {
-                let origIMP = method_getImplementation(m)
+            if let method = class_getInstanceMethod(cls, sSetAlpha) {
+                let origIMP = method_getImplementation(method)
                 typealias SetAlphaFn = @convention(c) (AnyObject, Selector, Double) -> Void
                 let block: @convention(block) (AnyObject, Double) -> Void = { obj, alpha in
-                    let fn = unsafeBitCast(origIMP, to: SetAlphaFn.self)
-                    fn(obj, sSetAlpha, alpha * 0.45)
+                    let function = unsafeBitCast(origIMP, to: SetAlphaFn.self)
+                    function(obj, sSetAlpha, alpha * 0.45)
                 }
-                method_setImplementation(m, imp_implementationWithBlock(block))
+                method_setImplementation(method, imp_implementationWithBlock(block))
             }
         }
     }

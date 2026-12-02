@@ -61,7 +61,7 @@ struct ArtistLinksView: View {
     var weight: Font.Weight = .regular
     var normalColor: Color = .secondary
     var hoverColor: Color = .primary
-    var separatorColor: Color? = nil
+    var separatorColor: Color?
     let onSelectArtist: (Int) -> Void
 
     var body: some View {

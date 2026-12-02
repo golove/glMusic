@@ -26,7 +26,9 @@ final class MenuBarIconManager: NSObject {
     let transparentPlaceholderImage: NSImage
 
     /// 是否开启菜单栏动效 (默认开启)
-    var isAnimationEnabled: Bool = UserDefaults.standard.object(forKey: "menubar_animation_enabled") == nil ? true : UserDefaults.standard.bool(forKey: "menubar_animation_enabled") {
+    var isAnimationEnabled: Bool = UserDefaults.standard.object(forKey: "menubar_animation_enabled") == nil
+        ? true
+        : UserDefaults.standard.bool(forKey: "menubar_animation_enabled") {
         didSet {
             UserDefaults.standard.set(isAnimationEnabled, forKey: "menubar_animation_enabled")
             if !isAnimationEnabled {
@@ -55,9 +57,9 @@ final class MenuBarIconManager: NSObject {
 
     // MARK: - Native AppKit Status Item & Popover Architecture
 
-    private var statusItem: NSStatusItem?
-    private var popover: NSPopover?
-    private var eventMonitor: Any?
+    var statusItem: NSStatusItem?
+    var popover: NSPopover?
+    var eventMonitor: Any?
 
     private override init() {
         let base = Self.loadBaseIcon()
@@ -94,88 +96,32 @@ final class MenuBarIconManager: NSObject {
             .environment(languageManager)
         pop.contentViewController = NSHostingController(rootView: menuView)
         self.popover = pop
-    }
 
-    // MARK: - Popover Presentation & Fullscreen Window Management
-
-    @objc private func handleStatusBarClick(_ sender: NSStatusBarButton) {
-        guard let pop = popover, let button = statusItem?.button else { return }
-        if pop.isShown {
-            closePopover(sender)
-        } else {
-            showPopover(button: button)
-        }
-    }
-
-    private func showPopover(button: NSStatusBarButton) {
-        guard let pop = popover else { return }
-
-        // 1. 打开弹出层
-        pop.show(relativeTo: button.bounds, of: button, preferredEdge: .minY)
-
-        // 2. 核心适配：全屏应用与跨 Space 置顶渲染
-        configurePopoverWindow()
-    }
-
-    private func closePopover(_ sender: Any?) {
-        popover?.performClose(sender)
-        stopEventMonitor()
-    }
-
-    private func configurePopoverWindow() {
-        guard let window = popover?.contentViewController?.view.window else { return }
-        // 关键 1：允许穿透并显示在所有 Spaces（包括全屏浏览器、全屏视频等独立 FullScreen Spaces）
-        window.collectionBehavior = [.canJoinAllSpaces, .fullScreenAuxiliary]
-        // 关键 2：窗口层级提升至 popUpMenu（高于全屏应用及普通浮动窗口，杜绝被遮挡）
-        window.level = .popUpMenu
-        // 关键 3：强制将窗口推至最顶层渲染并获取焦点
-        window.orderFrontRegardless()
-        window.makeKey()
-    }
-
-    // MARK: - Global Click Monitor (保障全屏应用下点击外部可靠关闭)
-
-    private func startEventMonitor() {
-        stopEventMonitor()
-        eventMonitor = NSEvent.addGlobalMonitorForEvents(matching: [.leftMouseDown, .rightMouseDown]) { [weak self] _ in
-            guard let self = self, let pop = self.popover, pop.isShown else { return }
-
-            // 若点击位置在状态栏按钮本身范围内，交由按钮本身的 target-action 切换关闭，避免竞态重复触发
-            if let button = self.statusItem?.button, let window = button.window {
-                let mouseLocation = NSEvent.mouseLocation
-                let buttonScreenRect = window.convertToScreen(button.convert(button.bounds, to: nil))
-                if buttonScreenRect.contains(mouseLocation) {
-                    return
-                }
-            }
-
-            pop.performClose(nil)
-            self.stopEventMonitor()
-        }
-    }
-
-    private func stopEventMonitor() {
-        if let monitor = eventMonitor {
-            NSEvent.removeMonitor(monitor)
-            eventMonitor = nil
-        }
+        updatePlaybackState(isPlaying: playerManager.isPlaying)
     }
 
     func attachToStatusBarIfNeeded() {
-        // 已通过 setup(playerManager:themeManager:languageManager:) 由公开 API 原生接管
+        guard !isAttached, let button = statusItem?.button else { return }
+        attach(to: button)
     }
 
     // MARK: - Hardware Layer Setup
 
     private func setupLayers(from base: NSImage) {
-        guard let cg = base.cgImage(forProposedRect: nil, context: nil, hints: nil) else { return }
-        let w = CGFloat(cg.width)
-        let h = CGFloat(cg.height)
-        let s = w / 18.0
+        guard let baseCgImage = base.cgImage(forProposedRect: nil, context: nil, hints: nil) else { return }
+        let imageWidth = CGFloat(baseCgImage.width)
+        let imageHeight = CGFloat(baseCgImage.height)
+        let baseScale = imageWidth / 18.0
 
-        let cg1 = cg.cropping(to: CGRect(x: 0 * s, y: 0, width: 6.0 * s, height: h))
-        let cg2 = cg.cropping(to: CGRect(x: 6.0 * s, y: 0, width: 5.5 * s, height: h))
-        let cg3 = cg.cropping(to: CGRect(x: 11.5 * s, y: 0, width: 6.5 * s, height: h))
+        let cg1 = baseCgImage.cropping(
+            to: CGRect(x: 0 * baseScale, y: 0, width: 6.0 * baseScale, height: imageHeight)
+        )
+        let cg2 = baseCgImage.cropping(
+            to: CGRect(x: 6.0 * baseScale, y: 0, width: 5.5 * baseScale, height: imageHeight)
+        )
+        let cg3 = baseCgImage.cropping(
+            to: CGRect(x: 11.5 * baseScale, y: 0, width: 6.5 * baseScale, height: imageHeight)
+        )
 
         let scale = NSScreen.main?.backingScaleFactor ?? 2.0
 
@@ -209,9 +155,9 @@ final class MenuBarIconManager: NSObject {
         // 清除默认按钮位图，由 CoreAnimation 纯净硬件图层唯一合成
         button.image = nil
 
-        let bx = round((button.bounds.width - 18.0) / 2.0)
-        let by = round((button.bounds.height - 18.0) / 2.0)
-        container.frame = CGRect(x: max(0, bx), y: max(0, by), width: 18, height: 18)
+        let buttonX = round((button.bounds.width - 18.0) / 2.0)
+        let buttonY = round((button.bounds.height - 18.0) / 2.0)
+        container.frame = CGRect(x: max(0, buttonX), y: max(0, buttonY), width: 18, height: 18)
 
         parentLayer.addSublayer(container)
         isAttached = true
@@ -236,7 +182,7 @@ final class MenuBarIconManager: NSObject {
             targetSink = 0.0
             if animationTimer == nil {
                 sinkProgress = 0.0
-                applyOffsets(y1: 0, y2: 0, y3: 0)
+                applyOffsets(0, 0, 0)
             }
         }
     }
@@ -263,7 +209,7 @@ final class MenuBarIconManager: NSObject {
                 // 若处于暂停回程阶段且已基本回升到原位，完成优雅停机
                 if !self.lastPlaybackState && self.sinkProgress < 0.02 {
                     self.sinkProgress = 0.0
-                    self.applyOffsets(y1: 0, y2: 0, y3: 0)
+                    self.applyOffsets(0, 0, 0)
                     self.stopAnimationTimer()
                     AudioSpectrumManager.shared.reset()
                     return
@@ -286,9 +232,9 @@ final class MenuBarIconManager: NSObject {
                 let maxBounce2: CGFloat = 6.5
                 let maxBounce3: CGFloat = 5.0
 
-                let y1: CGFloat
-                let y2: CGFloat
-                let y3: CGFloat
+                let offsetY1: CGFloat
+                let offsetY2: CGFloat
+                let offsetY3: CGFloat
 
                 if AudioSpectrumManager.shared.isAudioActive {
                     let levels = AudioSpectrumManager.shared.currentLevels
@@ -298,22 +244,22 @@ final class MenuBarIconManager: NSObject {
                     let bounce3 = levels.treble > 0.05 ? maxBounce3 * levels.treble * self.sinkProgress : 0
 
                     // 向上跳跃：由底部 floor 向上弹起 (y 减小)
-                    y1 = floor1 - bounce1
-                    y2 = floor2 - bounce2
-                    y3 = floor3 - bounce3
+                    offsetY1 = floor1 - bounce1
+                    offsetY2 = floor2 - bounce2
+                    offsetY3 = floor3 - bounce3
                 } else if self.lastPlaybackState {
                     // 音频初始缓冲中或未捕获到音频能量：安安静静平卧在底部平台，不产生任何烦人的微晃抖动
-                    y1 = floor1
-                    y2 = floor2
-                    y3 = floor3
+                    offsetY1 = floor1
+                    offsetY2 = floor2
+                    offsetY3 = floor3
                 } else {
                     // 暂停过渡回位中
-                    y1 = floor1
-                    y2 = floor2
-                    y3 = floor3
+                    offsetY1 = floor1
+                    offsetY2 = floor2
+                    offsetY3 = floor3
                 }
 
-                self.applyOffsets(y1: y1, y2: y2, y3: y3)
+                self.applyOffsets(offsetY1, offsetY2, offsetY3)
             }
         }
 
@@ -323,12 +269,12 @@ final class MenuBarIconManager: NSObject {
     }
 
     /// 应用位移至三颗音符的硬件 CALayer
-    private func applyOffsets(y1: CGFloat, y2: CGFloat, y3: CGFloat) {
+    private func applyOffsets(_ offsetY1: CGFloat, _ offsetY2: CGFloat, _ offsetY3: CGFloat) {
         // 动态保持容器图层居中
         if let btn = statusBarButton, let container = containerLayer {
-            let bx = round((btn.bounds.width - 18.0) / 2.0)
-            let by = round((btn.bounds.height - 18.0) / 2.0)
-            let origin = CGPoint(x: max(0, bx), y: max(0, by))
+            let buttonX = round((btn.bounds.width - 18.0) / 2.0)
+            let buttonY = round((btn.bounds.height - 18.0) / 2.0)
+            let origin = CGPoint(x: max(0, buttonX), y: max(0, buttonY))
             if container.frame.origin != origin {
                 container.frame.origin = origin
             }
@@ -336,9 +282,9 @@ final class MenuBarIconManager: NSObject {
 
         CATransaction.begin()
         CATransaction.setDisableActions(true)
-        note1Layer.frame.origin.y = y1
-        note2Layer.frame.origin.y = y2
-        note3Layer.frame.origin.y = y3
+        note1Layer.frame.origin.y = offsetY1
+        note2Layer.frame.origin.y = offsetY2
+        note3Layer.frame.origin.y = offsetY3
         CATransaction.commit()
     }
 
@@ -352,12 +298,12 @@ final class MenuBarIconManager: NSObject {
             stopAnimationTimer()
             targetSink = 0.0
             sinkProgress = 0.0
-            applyOffsets(y1: 0, y2: 0, y3: 0)
+            applyOffsets(0, 0, 0)
             AudioSpectrumManager.shared.reset()
         } else {
             targetSink = 0.0
             if animationTimer == nil {
-                applyOffsets(y1: 0, y2: 0, y3: 0)
+                applyOffsets(0, 0, 0)
             }
         }
     }
@@ -378,41 +324,5 @@ final class MenuBarIconManager: NSObject {
             return icon
         }
         return NSImage(size: NSSize(width: 18, height: 18))
-    }
-}
-
-// MARK: - SwiftUI MenuBar Label View
-
-struct MenuBarIconLabelView: View {
-    var playerManager: PlayerManager
-
-    var body: some View {
-        // 使用 18x18 全透明占位图，确保 SwiftUI 给状态栏按钮正确分配尺寸，
-        // 同时底层完全透明，由 MenuBarIconManager 的 GPU 硬件图层唯一渲染，彻底杜绝双层重影
-        Image(nsImage: MenuBarIconManager.shared.transparentPlaceholderImage)
-            .onAppear {
-                MenuBarIconManager.shared.attachToStatusBarIfNeeded()
-                MenuBarIconManager.shared.updatePlaybackState(isPlaying: playerManager.isPlaying)
-            }
-            .onChange(of: playerManager.isPlaying) { _, isPlaying in
-                MenuBarIconManager.shared.updatePlaybackState(isPlaying: isPlaying)
-            }
-    }
-}
-
-// MARK: - NSPopoverDelegate (全屏模式与生命周期管理)
-
-extension MenuBarIconManager: NSPopoverDelegate {
-    func popoverWillShow(_ notification: Notification) {
-        configurePopoverWindow()
-    }
-
-    func popoverDidShow(_ notification: Notification) {
-        configurePopoverWindow()
-        startEventMonitor()
-    }
-
-    func popoverDidClose(_ notification: Notification) {
-        stopEventMonitor()
     }
 }

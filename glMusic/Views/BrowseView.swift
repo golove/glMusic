@@ -100,8 +100,8 @@ struct BrowseView: View {
 
 struct BrowseChartCard: View, Equatable {
     let chart: APIPlaylist
-    var onSelect: (() -> Void)? = nil
-    var onPlay: (() -> Void)? = nil
+    var onSelect: (() -> Void)?
+    var onPlay: (() -> Void)?
 
     @Environment(ThemeManager.self) private var themeManager
     @State private var isHovering = false
@@ -166,9 +166,9 @@ struct BrowseChartCard: View, Equatable {
                         .scaleEffect(isPlayHovering ? 1.08 : 1.0)
                     }
                     .buttonStyle(.plain)
-                    .onHover { h in
+                    .onHover { isHovered in
                         withAnimation(.easeInOut(duration: 0.1)) {
-                            isPlayHovering = h
+                            isPlayHovering = isHovered
                         }
                     }
                     .padding(10)

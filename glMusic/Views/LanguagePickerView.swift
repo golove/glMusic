@@ -11,7 +11,7 @@ import SwiftUI
 struct LanguagePickerView: View {
     @Environment(ThemeManager.self) private var themeManager
     @Environment(LanguageManager.self) private var languageManager
-    var onSelect: (() -> Void)? = nil
+    var onSelect: (() -> Void)?
 
     var body: some View {
         VStack(alignment: .leading, spacing: 14) {
@@ -87,7 +87,7 @@ struct LanguagePickerView: View {
         switch lang {
         case .system: return "🌐"
         case .zhHans: return "🇨🇳"
-        case .en:     return "🇺🇸"
+        case .english: return "🇺🇸"
         case .zhHant: return "🇭🇰"
         }
     }

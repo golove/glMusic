@@ -53,14 +53,14 @@ enum ArtistDetailPreviewData {
     ]
 
     static let hotSongs: [APISong] = [
-        APISong(id: 1001, name: "红豆", ar: [artistBrief], al: albumsForSongs[0], dt: 258000),
-        APISong(id: 1002, name: "匆匆那年", ar: [artistBrief], al: albumsForSongs[1], dt: 246000),
-        APISong(id: 1003, name: "传奇", ar: [artistBrief], al: albumsForSongs[2], dt: 273000),
-        APISong(id: 1004, name: "暧昧", ar: [artistBrief], al: albumsForSongs[3], dt: 259000),
-        APISong(id: 1005, name: "流年", ar: [artistBrief], al: albumsForSongs[1], dt: 294000),
-        APISong(id: 1006, name: "人间", ar: [artistBrief], al: albumsForSongs[2], dt: 241000),
-        APISong(id: 1007, name: "笑忘书", ar: [artistBrief], al: albumsForSongs[3], dt: 229000),
-        APISong(id: 1008, name: "梦中人", ar: [artistBrief], al: albumsForSongs[0], dt: 234000)
+        APISong(id: 1001, name: "红豆", artists: [artistBrief], album: albumsForSongs[0], duration: 258000),
+        APISong(id: 1002, name: "匆匆那年", artists: [artistBrief], album: albumsForSongs[1], duration: 246000),
+        APISong(id: 1003, name: "传奇", artists: [artistBrief], album: albumsForSongs[2], duration: 273000),
+        APISong(id: 1004, name: "暧昧", artists: [artistBrief], album: albumsForSongs[3], duration: 259000),
+        APISong(id: 1005, name: "流年", artists: [artistBrief], album: albumsForSongs[1], duration: 294000),
+        APISong(id: 1006, name: "人间", artists: [artistBrief], album: albumsForSongs[2], duration: 241000),
+        APISong(id: 1007, name: "笑忘书", artists: [artistBrief], album: albumsForSongs[3], duration: 229000),
+        APISong(id: 1008, name: "梦中人", artists: [artistBrief], album: albumsForSongs[0], duration: 234000)
     ]
 
     // MARK: - 模拟专辑

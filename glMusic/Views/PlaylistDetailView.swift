@@ -19,12 +19,12 @@ struct PlaylistDetailView: View {
     @State private var songs: [APISong] = []
     @State private var isLoading = true
     @State private var hoveredSong: Int?
-    
-  
+
+
 
     var body: some View {
         ZStack(alignment: .top) {
-           
+
 
             ScrollView {
                 if isLoading {
@@ -53,17 +53,17 @@ struct PlaylistDetailView: View {
             .safeAreaInset(edge: .top, spacing: 0) {
                 // 顶部常驻固定导航栏 (不随下方列表滚动)
                 if let onBack = onBack {
-                    
+
                         VStack{
                             HStack(alignment: .top){
                                 topPinnedBar(onBack: onBack)
-                                
+
                                 // MARK: - Header
-                             
+
                                     headerSection
                                     .padding(.top, 12)
                                     .padding(.trailing, 24)
-                               
+
                             }
                             // Column headers
                             HStack(spacing: 0) {
@@ -81,11 +81,11 @@ struct PlaylistDetailView: View {
                                 .padding(.horizontal, 24)
                                 .opacity(0.4)
                         }
-                       
+
                         .background(.ultraThinMaterial)
                         .zIndex(1)
-                      
-                    
+
+
                 }
             }
         .task { await loadPlaylist() }
@@ -98,10 +98,10 @@ struct PlaylistDetailView: View {
     private func topPinnedBar(onBack: @escaping () -> Void) -> some View {
 
             Button(action: onBack) {
-                
+
                     Image(systemName: "chevron.left")
                         .font(.system(size: 14, weight: .bold))
-            
+
                 .foregroundStyle(themeManager.accentColor)
                 .padding(8)
                 .background(themeManager.tintColor, in: Circle())
@@ -113,8 +113,8 @@ struct PlaylistDetailView: View {
             .help("返回 (⌘[)".localized)
 
 
-        
-        
+
+
     }
 
     // MARK: - Header
@@ -187,5 +187,6 @@ struct PlaylistDetailView: View {
     PlaylistDetailView(playlistId: 1)
         .environment(PlayerManager())
         .environment(ThemeManager.shared)
+        .environment(LanguageManager.shared)
         .frame(height: 800)
 }

@@ -17,8 +17,8 @@ struct AddToPlaylistMenu: View {
         Menu {
             if playlistManager.playlists.isEmpty {
                 Button {
-                    let pl = playlistManager.createPlaylist(name: "新建歌单".localized)
-                    playlistManager.addSong(song, toPlaylistId: pl.id)
+                    let playlist = playlistManager.createPlaylist(name: "新建歌单".localized)
+                    playlistManager.addSong(song, toPlaylistId: playlist.id)
                 } label: {
                     Label("新建歌单并添加".localized, systemImage: "plus")
                 }
@@ -26,25 +26,25 @@ struct AddToPlaylistMenu: View {
                 Button {
                     let count = playlistManager.playlists.count + 1
                     let defaultName = String(format: "%@ %d", "我的歌单".localized, count)
-                    let pl = playlistManager.createPlaylist(name: defaultName)
-                    playlistManager.addSong(song, toPlaylistId: pl.id)
+                    let playlist = playlistManager.createPlaylist(name: defaultName)
+                    playlistManager.addSong(song, toPlaylistId: playlist.id)
                 } label: {
                     Label("新建歌单并添加...".localized, systemImage: "plus")
                 }
 
                 Divider()
 
-                ForEach(playlistManager.playlists) { pl in
+                ForEach(playlistManager.playlists) { playlist in
                     Button {
-                        if playlistManager.isSongInPlaylist(songId: song.id, playlistId: pl.id) {
-                            playlistManager.removeSong(songId: song.id, fromPlaylistId: pl.id)
+                        if playlistManager.isSongInPlaylist(songId: song.id, playlistId: playlist.id) {
+                            playlistManager.removeSong(songId: song.id, fromPlaylistId: playlist.id)
                         } else {
-                            playlistManager.addSong(song, toPlaylistId: pl.id)
+                            playlistManager.addSong(song, toPlaylistId: playlist.id)
                         }
                     } label: {
                         HStack {
-                            Text(pl.name)
-                            if playlistManager.isSongInPlaylist(songId: song.id, playlistId: pl.id) {
+                            Text(playlist.name)
+                            if playlistManager.isSongInPlaylist(songId: song.id, playlistId: playlist.id) {
                                 Image(systemName: "checkmark")
                             }
                         }

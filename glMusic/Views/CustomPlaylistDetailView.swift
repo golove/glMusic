@@ -31,16 +31,16 @@ struct CustomPlaylistDetailView: View {
     var body: some View {
         ZStack(alignment: .top) {
             ScrollView {
-                if let pl = playlist {
-                    if pl.songs.isEmpty {
+                if let currentPlaylist = playlist {
+                    if currentPlaylist.songs.isEmpty {
                         emptyStateView
                     } else {
                         LazyVStack(spacing: 0) {
-                            ForEach(pl.songs.indexed()) { item in
+                            ForEach(currentPlaylist.songs.indexed()) { item in
                                 UnifiedSongRow(
                                     song: item.element,
                                     index: item.index + 1,
-                                    allSongs: pl.songs,
+                                    allSongs: currentPlaylist.songs,
                                     onDeleteFromPlaylist: {
                                         playlistManager.removeSong(songId: item.element.id, fromPlaylistId: playlistId)
                                     }
@@ -69,15 +69,15 @@ struct CustomPlaylistDetailView: View {
                         HStack(alignment: .top) {
                             topPinnedBar(onBack: onBack)
 
-                            if let pl = playlist {
-                                headerSection(pl)
+                            if let currentPlaylist = playlist {
+                                headerSection(currentPlaylist)
                                     .padding(.top, 12)
                                     .padding(.trailing, 24)
                             }
                         }
 
                         // Column headers
-                        if let pl = playlist, !pl.songs.isEmpty {
+                        if let currentPlaylist = playlist, !currentPlaylist.songs.isEmpty {
                             HStack(spacing: 0) {
                                 Text("#").frame(width: 36, alignment: .center)
                                 Text("标题".localized).frame(maxWidth: .infinity, alignment: .leading)
@@ -137,11 +137,11 @@ struct CustomPlaylistDetailView: View {
 
     // MARK: - Header Section
 
-    private func headerSection(_ pl: CustomPlaylist) -> some View {
+    private func headerSection(_ currentPlaylist: CustomPlaylist) -> some View {
         HStack(alignment: .top) {
             // 封面 (与推荐歌单 180x180 规格保持一致)
             CachedAsyncCoverView(
-                urlString: pl.coverUrl,
+                urlString: currentPlaylist.coverUrl,
                 placeholderIcon: "music.note.list",
                 targetSize: 180,
                 cornerRadius: 12
@@ -156,18 +156,18 @@ struct CustomPlaylistDetailView: View {
                     .foregroundStyle(.secondary)
                     .textCase(.uppercase)
 
-                Text(pl.name)
+                Text(currentPlaylist.name)
                     .font(.title.bold())
                     .lineLimit(2)
 
-                if !pl.description.isEmpty {
-                    Text(pl.description)
+                if !currentPlaylist.description.isEmpty {
+                    Text(currentPlaylist.description)
                         .font(.system(size: 13))
                         .foregroundStyle(.secondary)
                         .lineLimit(3)
                 }
 
-                Text(String(format: "%d 首歌曲".localized, pl.trackCount))
+                Text(String(format: "%d 首歌曲".localized, currentPlaylist.trackCount))
                     .font(.subheadline)
                     .foregroundStyle(.secondary)
 
@@ -175,15 +175,15 @@ struct CustomPlaylistDetailView: View {
 
                 // 操作按钮组 (与推荐歌单统一使用 PlaybackActionBar，并附加编辑与删除胶囊按钮)
                 HStack(spacing: 12) {
-                    if !pl.songs.isEmpty {
-                        PlaybackActionBar(songs: pl.songs, downloadHelpText: "下载此歌单中的全部歌曲到本地".localized)
+                    if !currentPlaylist.songs.isEmpty {
+                        PlaybackActionBar(songs: currentPlaylist.songs, downloadHelpText: "下载此歌单中的全部歌曲到本地".localized)
                     } else {
                         Spacer()
                     }
 
                     Button {
-                        newName = pl.name
-                        newDesc = pl.description
+                        newName = currentPlaylist.name
+                        newDesc = currentPlaylist.description
                         showRenameSheet = true
                     } label: {
                         HStack(spacing: 4) {

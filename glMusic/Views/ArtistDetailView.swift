@@ -27,12 +27,12 @@ struct ArtistDetailView: View {
 
     var body: some View {
         ZStack(alignment: .top) {
-            
-           
+
+
 
             ScrollView {
                 VStack(alignment: .leading, spacing: 24) {
-                   
+
 
                 if isLoading {
                     ProgressView("加载艺人资料...".localized)
@@ -41,7 +41,7 @@ struct ArtistDetailView: View {
                     // Hot 50 Songs
                     if !hotSongs.isEmpty {
                         VStack(alignment: .leading, spacing: 12) {
-                           
+
 
                             LazyVStack(spacing: 0) {
                                 ForEach(Array(hotSongs.prefix(30).enumerated()), id: \.element.id) { idx, song in
@@ -66,9 +66,9 @@ struct ArtistDetailView: View {
 
                             LazyVGrid(columns: albumColumns, spacing: 20) {
                                 ForEach(albums) { alb in
-                                    AlbumGridCard(album: alb) {
+                                    AlbumGridCard(album: alb, onSelect: {
                                         selection = "album_\(alb.id)"
-                                    }
+                                    })
                                     .equatable() // 启用 Equatable 比较，阻断不必要的 body 重复求值
                                 }
                             }
@@ -116,25 +116,25 @@ struct ArtistDetailView: View {
                 .foregroundStyle(themeManager.accentColor)
                 .padding(8)
                 .background(themeManager.tintColor, in: Circle())
-              
+
             }
             .padding(.horizontal , 6)
             .buttonStyle(.plain)
             .keyboardShortcut("[", modifiers: [.command])
             .help("返回 (⌘[)".localized)
 
-           
+
         }
-     
-       
-        
+
+
+
     }
 
     // MARK: - Header
 
     private var headerSection: some View {
         VStack(alignment:.leading){
-         
+
             HStack(spacing: 24) {
                 // Avatar (Downsampling + 后台硬解 + 磁盘二级缓存)
                 CachedAsyncCoverView(
@@ -190,15 +190,15 @@ struct ArtistDetailView: View {
                         }
                         .buttonStyle(.plain)
                     }
-                    
-                    
+
+
                 }
                 .frame( height: 160)
-            
-            
+
+
             }
-          
-            
+
+
         }
     }
 
@@ -213,7 +213,7 @@ struct ArtistDetailView: View {
             Spacer()
         }
         .background(.ultraThinMaterial)
-      
+
     }
 
     private func loadArtist() async {
@@ -241,5 +241,6 @@ struct ArtistDetailView: View {
     )
     .environment(PlayerManager())
     .environment(ThemeManager.shared)
+    .environment(LanguageManager.shared)
     .frame(width: 1100, height: 720)
 }

@@ -10,7 +10,7 @@
 </p>
 
 <p align="center">
-  <img src="https://img.shields.io/badge/Release-v0.4.2-0071e3?style=flat-square" alt="Version" />
+  <img src="https://img.shields.io/badge/Release-v0.4.3-0071e3?style=flat-square" alt="Version" />
   <img src="https://img.shields.io/badge/Platform-macOS%2015.0%2B-black?style=flat-square&logo=apple" alt="Platform" />
   <img src="https://img.shields.io/badge/Language-Swift%205%20%2F%206-F05138?style=flat-square&logo=swift" alt="Language" />
   <img src="https://img.shields.io/badge/Framework-SwiftUI%20%2F%20Observation-0071e3?style=flat-square" alt="Framework" />
@@ -213,36 +213,36 @@ glMusic/
 ├── glMusicApp.swift                  # 应用程序入口：全局环境注入、顶部原生菜单栏、快捷指令
 ├── ContentView.swift                # 主框架总控：SplitView、深层导航栈、全局快捷键、窗口材质
 ├── ThemeManager.swift               # 主题管理器：6套清新配色、歌词柔和渐变、持久化与色温状态
-├── PlayerManager.swift               # 播放核心引擎：AVPlayer、SoundQualityType 切换、交叉渐变换轨、时钟分频
+├── PlayerManager.swift (+Playback/SongLoading/Observers/Crossfade/Preload/Queue) # 播放核心引擎：AVPlayer、音质切换、交叉渐变、预加载与队列
 ├── StreamingCacheManager.swift       # 边播边存流式缓存管理器：结构化并发、智能分片缓存与去抖持久化
 ├── LyricsService.swift               # 歌词领域服务：YRC 逐字解析、LRC 对齐、翻译匹配、O(1) 索引搜索
 ├── NowPlayingService.swift           # 系统级媒体集成：MPNowPlayingInfoCenter、MPRemoteCommandCenter、锁屏控制
-├── DesktopLyricsManager.swift        # 桌面歌词管理器：独立 NSPanel 置顶窗口控制、尺寸调节、锁定穿透
+├── DesktopLyricsManager.swift (+Settings) # 桌面歌词管理器：独立 NSPanel 置顶窗口控制、尺寸调节、锁定穿透
 ├── CustomPlaylistManager.swift       # 自建本地歌单持久化管理器：歌单创建、增删改查
-├── DownloadManager.swift             # 离线下载与本地导入引擎：@MainActor 集中并发调度、ID3提取、LRC关联
+├── DownloadManager.swift (+Import/Metadata/Operations/URLSession) # 离线下载与本地导入引擎：@MainActor 并发调度、ID3提取、LRC关联
 ├── HistoryManager.swift              # 本地播放历史记录管理器：播放足迹持久化与增删改查
-├── UpdateManager.swift               # 可信自动更新管理器：Codesign 校验、原子备份回滚、下载替换
+├── UpdateManager.swift (+Installer)  # 可信自动更新管理器：Codesign 校验、原子备份回滚、下载替换
 ├── LanguageManager.swift             # 国际化语言管理器：简体/英文/繁体实时免重启无缝切换
 ├── AudioDeviceManager.swift          # CoreAudio 音频设备管理器：输出设备枚举与热切换
-├── AudioSpectrumManager.swift        # 实时音频频谱引擎：MTAudioProcessingTap + vDSP FFT 三频段 (Bass/Mid/Treble) 声学律动
-├── MenuBarIconManager.swift          # 状态栏动效管理器：音符独立切片渲染、沉底大行程律动与优雅平滑归位
+├── AudioSpectrumManager.swift (+Analysis) # 实时音频频谱引擎：MTAudioProcessingTap + vDSP FFT 三频段 (Bass/Mid/Treble) 声学律动
+├── MenuBarIconManager.swift (+Popover) # 状态栏动效管理器：音符独立切片渲染、沉底大行程律动、全屏弹出层与平滑归位
 ├── PerformanceMetricsManager.swift   # MetricKit 系统级度量管理器：启动首帧耗时、主线程 Hangs 与滚动 Hitch 监控
 ├── StructModel.swift                 # 侧边栏导航定义与通用数据模型
 │
 ├── Network/
-│   ├── NetworkManager.swift          # 原生直连网络层：基于 NCMClient 的 EAPI/WeAPI 官方直连、智能换源解灰
+│   ├── NetworkManager.swift (+API/Auth/Cache/Discovery) # 原生直连网络层：基于 NCMClient 的 EAPI/WeAPI 官方直连、智能换源解灰
 │   ├── KeychainHelper.swift          # 系统钥匙串辅助类：安全保存敏感用户 Cookie 与 Token
-│   └── APIModels.swift               # 数据模型映射：LyricLine、LyricWord、APISong 等 (Sendable / Codable)
+│   └── APIModels.swift (+Music/Radio/User) # 数据模型映射：LyricLine、LyricWord、APISong 等 (Sendable / Codable)
 │
 └── Views/
     ├── Sidebar.swift                 # 原生侧边栏 (发现 + 资料库 + 自建歌单列表 + 主题/语言入口)
     ├── PlayerBar.swift               # 底部悬浮胶囊播放栏 (进度条/音质即时切换/平滑动效音量/设备切换/待播清单/红心)
     ├── MenuBarView.swift             # 系统状态栏常驻下拉迷你播放器组件
-    ├── LyricsView.swift              # 全屏动态歌词视图 (悬停唤醒顶栏/双语对照/毛玻璃封面背景/Equatable隔离)
-    ├── LyricsStyleSettingsView.swift # 歌词显示样式弹窗 (对齐/字号/景深虚焦/边缘渐隐) & GPU 遮罩卡拉OK组件
-    ├── DesktopLyricsView.swift       # 桌面悬浮歌词窗口视图 (深黑/浅白/透明样式、A-/A+字号调节、锁定解锁)
+    ├── LyricsView.swift (+LeftArtSection/ScrollArea) # 全屏动态歌词视图 (悬停唤醒顶栏/双语对照/流光背景/Equatable隔离)
+    ├── LyricsStyleSettingsView.swift (+Popover) # 歌词显示样式弹窗 (对齐/字号/景深虚焦/边缘渐隐) & GPU 遮罩卡拉OK组件
+    ├── DesktopLyricsView.swift (+DisplayArea/SettingsWindowView) # 桌面悬浮歌词窗口视图 (深黑/浅白/透明样式、A-/A+字号调节、锁定解锁)
     ├── CustomPlaylistDetailView.swift# 自建歌单详情页 (吸顶常驻头部联动、歌曲管理)
-    ├── SongCoverThumbnailView.swift  # 统一封面缩略图组件 (异步加载、磁盘缓存)
+    ├── ImagePipelineManager.swift & SongCoverThumbnailView.swift # 端云协同缩略图降采样与二级缓存图片管线
     ├── PlaylistSquareView.swift      # 「歌单广场」视图 (全部分类标签筛选、高品质歌单瀑布流)
     ├── HistoryView.swift             # 「播放历史」专属视图 (足迹列表、一键播放、记录清理)
     ├── DownloadedSongsView.swift     # 「本地与下载」专属资料库页面 (拖拽接收/胶囊筛选/访达定位)
@@ -251,7 +251,7 @@ glMusic/
     ├── UpdateModalView.swift         # 新版本检测与升级提示弹窗
     ├── ThemePickerView.swift         # 主题选择弹出面板与网格卡片
     ├── NightBokehBackground.swift    # 城市夜景多层散景流光背景 (19个虚实景深光斑)
-    ├── AmbientMeshGradientView.swift # macOS 15 原生流光 MeshGradient 动态背景与自适应调色板提取
+    ├── FluidAuraNSView.swift & AmbientMeshGradientView.swift # CoreAnimation 硬件加速流光画布与自适应调色板提取
     ├── UnifiedSongRow.swift          # 全局通用单曲行组件 (序号/波形/封面/标题/喜欢/下载/右键菜单)
     ├── PlaybackActionBar.swift       # 全局播放操作栏 (播放全部/随机播放/下载全部)
     ├── DownloadButton.swift          # 全局三态动态下载按钮 (未下载/进度环/已下载)
@@ -326,6 +326,20 @@ sudo xattr -dr com.apple.quarantine /Applications/glMusic.app
 ---
 
 ## 📝 更新日志 (Release Notes)
+
+### [v0.4.3] - 2026-12-02
+#### 🎧 状态栏真实声学三频律动修复与全链路稳定性治理
+- **🔊 修复 `AudioSpectrumManager` 声学频谱采集失效问题**：
+  - 修复 `MTAudioProcessingTap` 实时音频回调中按值拷贝 `AudioBufferList` 导致非交错双声道（`mNumberBuffers == 2`）右声道指针越界、引发 `avgBass` / `peakBass` 被污染为 `inf` 并使状态栏音符无法跳动的致命 Bug；
+  - 改用 `UnsafeMutableAudioBufferListPointer` 直接访问各声道缓冲区，补充 `mDataByteSize` 边界保护、`Float32` / `Int16` / `Int32` PCM 归一化、多声道交错 stride 兼容、小帧回调 `memmove` 连续滑窗及非有限值防护；
+  - 为 `attachTap` / `activateTap` 补齐 `@MainActor` 隔离并以弱键映射跟踪每个 `AVPlayerItem` 探针，解决交叉渐变取消时活跃探针丢失问题；`reset()` 同步重置峰值追踪器与采样缓存；
+  - `MenuBarIconManager.setup` 末尾同步初始播放状态。
+- **⚠️ 全工程 Xcode 编译警告清零 & 单元测试修复**：
+  - 修复 `AudioQualitySpec`（`@retroactive Identifiable`）、`DownloadManager`（`@unchecked Sendable`）、`StreamingCacheManager`（`nonisolated static loadIndex`）、`LyricsService`（移除冗余 `await`）、`DesktopLyricsManager` 与 `SleepTimerManager`（`MainActor.assumeIsolated`）全部编译与 Swift 6 并发隔离警告，Debug 与 Release 均实现 **0 警告** 通过；
+  - 修复 `APICacheTests` 与 `SleepTimerTests` 测试编译错误，清理无效测试草稿并新增 `AudioSpectrumManagerTests`，23 项单元测试全部通过。
+- **🧱 代码模块化拆分与渲染性能持续优化**：
+  - 将 `PlayerManager`、`DownloadManager`、`NetworkManager`、`APIModels`、`AudioSpectrumManager`、`MenuBarIconManager`、`DesktopLyricsManager`、`UpdateManager` 及首页/歌词/电台/队列/登录视图拆分为职责清晰的独立子模块；
+  - 引入 CoreAnimation 硬件加速流光画布 `FluidAuraNSView`、端云协同缩略图降采样二级缓存管线 `ImagePipelineManager` 及 `IndexedCollection` 列表优化。
 
 ### [v0.4.2] - 2026-11-16
 #### ⚡️ 核心架构与极致性能重构 (P0 / P1 / P2)

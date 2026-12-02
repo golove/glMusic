@@ -51,12 +51,12 @@ struct Sidebar: View {
 
                 // MARK: - 自建歌单
                 Section {
-                    ForEach(customPlaylistManager.playlists) { pl in
+                    ForEach(customPlaylistManager.playlists) { playlist in
                         Label {
-                            Text(pl.name)
+                            Text(playlist.name)
                                 .lineLimit(1)
                         } icon: {
-                            if let cover = pl.coverUrl, !cover.isEmpty {
+                            if let cover = playlist.coverUrl, !cover.isEmpty {
                                 CachedAsyncCoverView(
                                     urlString: cover,
                                     placeholderIcon: "music.note.list",
@@ -69,13 +69,13 @@ struct Sidebar: View {
                                     .frame(width: 20, height: 20)
                             }
                         }
-                        .tag("playlist_custom_\(pl.id)")
+                        .tag("playlist_custom_\(playlist.id)")
                         .contextMenu {
                             Button(role: .destructive) {
-                                if selection == "playlist_custom_\(pl.id)" {
+                                if selection == "playlist_custom_\(playlist.id)" {
                                     selection = "home"
                                 }
-                                customPlaylistManager.deletePlaylist(id: pl.id)
+                                customPlaylistManager.deletePlaylist(id: playlist.id)
                             } label: {
                                 Label("删除歌单".localized, systemImage: "trash")
                             }
@@ -102,19 +102,19 @@ struct Sidebar: View {
                 // MARK: - 我创建的歌单
                 if !userPlaylists.isEmpty {
                     Section("创建的歌单".localized) {
-                        ForEach(userPlaylists) { pl in
+                        ForEach(userPlaylists) { playlist in
                             Label {
-                                Text(pl.name)
+                                Text(playlist.name)
                                     .lineLimit(1)
                             } icon: {
                                 CachedAsyncCoverView(
-                                    urlString: pl.displayCover,
+                                    urlString: playlist.displayCover,
                                     placeholderIcon: "music.note.list",
                                     targetSize: 20,
                                     cornerRadius: 3
                                 )
                             }
-                            .tag("playlist_\(pl.id)")
+                            .tag("playlist_\(playlist.id)")
                         }
                     }
                 }
@@ -122,19 +122,19 @@ struct Sidebar: View {
                 // MARK: - 收藏的歌单
                 if !subscribedPlaylists.isEmpty {
                     Section("收藏的歌单".localized) {
-                        ForEach(subscribedPlaylists) { pl in
+                        ForEach(subscribedPlaylists) { playlist in
                             Label {
-                                Text(pl.name)
+                                Text(playlist.name)
                                     .lineLimit(1)
                             } icon: {
                                 CachedAsyncCoverView(
-                                    urlString: pl.displayCover,
+                                    urlString: playlist.displayCover,
                                     placeholderIcon: "music.note.list",
                                     targetSize: 20,
                                     cornerRadius: 3
                                 )
                             }
-                            .tag("playlist_\(pl.id)")
+                            .tag("playlist_\(playlist.id)")
                         }
                     }
                 }
@@ -182,8 +182,11 @@ struct Sidebar: View {
                     Spacer()
 
                     Button("创建".localized) {
-                        let pl = customPlaylistManager.createPlaylist(name: newPlaylistName, description: newPlaylistDesc)
-                        selection = "playlist_custom_\(pl.id)"
+                        let playlist = customPlaylistManager.createPlaylist(
+                            name: newPlaylistName,
+                            description: newPlaylistDesc
+                        )
+                        selection = "playlist_custom_\(playlist.id)"
                         showCreatePlaylistSheet = false
                     }
                     .keyboardShortcut(.defaultAction)
@@ -356,6 +359,7 @@ struct Sidebar: View {
 
 #Preview {
     Sidebar(selection: .constant("home"))
+        .environment(PlayerManager())
         .environment(ThemeManager.shared)
         .environment(LanguageManager.shared)
 }

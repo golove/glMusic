@@ -26,9 +26,9 @@ struct CustomPlaylist: Identifiable, Codable, Hashable {
         let min = totalSec / 60
         let sec = totalSec % 60
         if min >= 60 {
-            let hr = min / 60
+            let hours = min / 60
             let remainMin = min % 60
-            return "\(hr) 小时 \(remainMin) 分钟"
+            return "\(hours) 小时 \(remainMin) 分钟"
         }
         return "\(min) 分钟 \(sec) 秒"
     }
@@ -119,8 +119,8 @@ final class CustomPlaylistManager {
 
     private func rebuildSongIdCache() {
         var dict: [String: Set<Int>] = [:]
-        for pl in playlists {
-            dict[pl.id] = Set(pl.songs.map(\.id))
+        for playlist in playlists {
+            dict[playlist.id] = Set(playlist.songs.map(\.id))
         }
         self.songIdCache = dict
     }
@@ -129,8 +129,8 @@ final class CustomPlaylistManager {
         if let set = songIdCache[playlistId] {
             return set.contains(songId)
         }
-        guard let pl = playlists.first(where: { $0.id == playlistId }) else { return false }
-        return pl.songs.contains(where: { $0.id == songId })
+        guard let playlist = playlists.first(where: { $0.id == playlistId }) else { return false }
+        return playlist.songs.contains(where: { $0.id == songId })
     }
 
     func playlist(withId id: String) -> CustomPlaylist? {

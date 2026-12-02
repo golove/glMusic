@@ -9,22 +9,22 @@ import SwiftUI
 
 struct HomeHeroTilesView: View {
     @Binding var selection: String?
-    @Environment(PlayerManager.self) private var player
-    @Environment(ThemeManager.self) private var themeManager
+    @Environment(PlayerManager.self) var player
+    @Environment(ThemeManager.self) var themeManager
 
-    @State private var isHoveringFM = false
-    @State private var isHoveringDaily = false
-    @State private var isLoadingDaily = false
-    @State private var showTrashToast = false
-    @State private var trashToastText = ""
+    @State var isHoveringFM = false
+    @State var isHoveringDaily = false
+    @State var isLoadingDaily = false
+    @State var showTrashToast = false
+    @State var trashToastText = ""
 
-    private var todayDayNumber: String {
+    var todayDayNumber: String {
         let formatter = DateFormatter()
         formatter.dateFormat = "d"
         return formatter.string(from: Date())
     }
 
-    private var todayWeekday: String {
+    var todayWeekday: String {
         let formatter = DateFormatter()
         formatter.locale = Locale(identifier: "zh_CN")
         formatter.dateFormat = "EEEE"
@@ -130,7 +130,13 @@ struct HomeHeroTilesView: View {
                         // 默认 FM 封面标识
                         ZStack {
                             Circle()
-                                .fill(LinearGradient(colors: [.purple, .indigo], startPoint: .topLeading, endPoint: .bottomTrailing))
+                                .fill(
+                                    LinearGradient(
+                                        colors: [.purple, .indigo],
+                                        startPoint: .topLeading,
+                                        endPoint: .bottomTrailing
+                                    )
+                                )
                                 .frame(width: 50, height: 50)
                                 .shadow(color: .purple.opacity(0.35), radius: 6, y: 3)
 
@@ -230,160 +236,9 @@ struct HomeHeroTilesView: View {
             .padding(14)
         }
         .frame(height: 142)
-        .onHover { h in
+        .onHover { isHovered in
             withAnimation(.easeInOut(duration: 0.18)) {
-                isHoveringFM = h
-            }
-        }
-    }
-
-    // MARK: - 每日推荐 30 首 专属磁贴
-
-    private var dailyRecommendTile: some View {
-        ZStack {
-            RoundedRectangle(cornerRadius: 16, style: .continuous)
-                .fill(
-                    LinearGradient(
-                        colors: [
-                            Color.orange.opacity(0.18),
-                            Color.pink.opacity(0.12),
-                            Color.black.opacity(0.2)
-                        ],
-                        startPoint: .topLeading,
-                        endPoint: .bottomTrailing
-                    )
-                )
-                .background(.ultraThinMaterial, in: RoundedRectangle(cornerRadius: 16, style: .continuous))
-                .overlay(
-                    RoundedRectangle(cornerRadius: 16, style: .continuous)
-                        .stroke(
-                            LinearGradient(
-                                colors: [
-                                    .white.opacity(isHoveringDaily ? 0.35 : 0.15),
-                                    .white.opacity(0.05)
-                                ],
-                                startPoint: .topLeading,
-                                endPoint: .bottomTrailing
-                            ),
-                            lineWidth: 1
-                        )
-                )
-
-            VStack(alignment: .leading, spacing: 10) {
-                // 顶部状态标识
-                HStack {
-                    HStack(spacing: 5) {
-                        Image(systemName: "calendar.badge.clock")
-                            .font(.system(size: 11, weight: .bold))
-                            .foregroundStyle(.orange)
-
-                        Text("每日 6:00 更新".localized)
-                            .font(.system(size: 11, weight: .bold))
-                            .foregroundStyle(.orange)
-                    }
-                    .padding(.horizontal, 8)
-                    .padding(.vertical, 3)
-                    .background(Color.orange.opacity(0.15), in: Capsule())
-
-                    Spacer()
-
-                    Text("专属定制 30 首".localized)
-                        .font(.system(size: 11, weight: .medium))
-                        .foregroundStyle(.secondary)
-                }
-
-                // 中间信息：经典日历样式
-                HStack(spacing: 12) {
-                    ZStack {
-                        RoundedRectangle(cornerRadius: 10, style: .continuous)
-                            .fill(LinearGradient(colors: [.orange, .pink], startPoint: .topLeading, endPoint: .bottomTrailing))
-                            .frame(width: 50, height: 50)
-                            .shadow(color: .orange.opacity(0.35), radius: 6, y: 3)
-
-                        VStack(spacing: 0) {
-                            Text(todayWeekday)
-                                .font(.system(size: 8, weight: .bold))
-                                .foregroundStyle(.white.opacity(0.85))
-                                .textCase(.uppercase)
-
-                            Text(todayDayNumber)
-                                .font(.system(size: 22, weight: .bold, design: .rounded))
-                                .foregroundStyle(.white)
-                        }
-                    }
-
-                    VStack(alignment: .leading, spacing: 3) {
-                        Text("每日推荐 30 首".localized)
-                            .font(.system(size: 14, weight: .semibold))
-                            .lineLimit(1)
-                        Text("符合你音乐口味的每日专属歌单".localized)
-                            .font(.system(size: 12))
-                            .foregroundStyle(.secondary)
-                            .lineLimit(1)
-                    }
-
-                    Spacer(minLength: 0)
-                }
-
-                Spacer(minLength: 0)
-
-                // 快捷操作工具条
-                HStack(spacing: 10) {
-                    // 查看完整每日推荐
-                    Button {
-                        selection = "daily"
-                    } label: {
-                        HStack(spacing: 4) {
-                            Image(systemName: "list.bullet")
-                                .font(.system(size: 11))
-                            Text("查看全部".localized)
-                                .font(.system(size: 11, weight: .medium))
-                        }
-                        .foregroundStyle(.primary)
-                        .padding(.horizontal, 10)
-                        .padding(.vertical, 6)
-                        .background(Color.white.opacity(0.08), in: Capsule())
-                    }
-                    .buttonStyle(.plain)
-                    .help("查看每日推荐 30 首完整列表".localized)
-
-                    Spacer()
-
-                    // 一键播放全部 30 首
-                    Button {
-                        playDailyAll()
-                    } label: {
-                        HStack(spacing: 5) {
-                            if isLoadingDaily {
-                                ProgressView()
-                                    .controlSize(.small)
-                            } else {
-                                Image(systemName: "play.fill")
-                                    .font(.system(size: 11, weight: .bold))
-                            }
-                            Text("播放全部".localized)
-                                .font(.system(size: 12, weight: .semibold))
-                        }
-                        .foregroundStyle(.white)
-                        .padding(.horizontal, 14)
-                        .padding(.vertical, 6)
-                        .background(
-                            LinearGradient(colors: [.orange, .pink], startPoint: .leading, endPoint: .trailing),
-                            in: Capsule()
-                        )
-                        .shadow(color: .orange.opacity(0.35), radius: 6, y: 2)
-                    }
-                    .buttonStyle(.plain)
-                    .disabled(isLoadingDaily)
-                    .help("一键播放今日专属推荐 30 首".localized)
-                }
-            }
-            .padding(14)
-        }
-        .frame(height: 142)
-        .onHover { h in
-            withAnimation(.easeInOut(duration: 0.18)) {
-                isHoveringDaily = h
+                isHoveringFM = isHovered
             }
         }
     }
@@ -408,18 +263,4 @@ struct HomeHeroTilesView: View {
         }
     }
 
-    private func playDailyAll() {
-        isLoadingDaily = true
-        Task {
-            do {
-                let songs = try await NetworkManager.shared.dailyRecommendSongs()
-                if !songs.isEmpty {
-                    player.playAll(songs)
-                }
-            } catch {
-                print("一键播放每日推荐失败: \(error)")
-            }
-            isLoadingDaily = false
-        }
-    }
 }

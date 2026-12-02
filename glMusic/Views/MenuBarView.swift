@@ -39,7 +39,10 @@ struct MenuBarView: View {
                         } label: {
                             Image(systemName: "paintpalette.fill")
                                 .font(.system(size: 11))
-                                .foregroundStyle(DesktopLyricsManager.shared.isShowingSettings ? themeManager.accentColor : .secondary)
+                                .foregroundStyle(
+                                    DesktopLyricsManager.shared.isShowingSettings
+                                        ? themeManager.accentColor : .secondary
+                                )
                         }
                         .buttonStyle(.plain)
                         .help("桌面歌词外观设置".localized)
@@ -53,7 +56,9 @@ struct MenuBarView: View {
                                 .foregroundStyle(DesktopLyricsManager.shared.isLocked ? .orange : .secondary)
                         }
                         .buttonStyle(.plain)
-                        .help(DesktopLyricsManager.shared.isLocked ? "解锁桌面歌词 (⇧⌘L)".localized : "锁定桌面歌词 (⇧⌘L)".localized)
+                        .help(
+                            DesktopLyricsManager.shared.isLocked ? "解锁桌面歌词 (⇧⌘L)".localized : "锁定桌面歌词 (⇧⌘L)".localized
+                        )
                     }
 
                     // 桌面歌词开关
@@ -62,7 +67,9 @@ struct MenuBarView: View {
                     } label: {
                         Image(systemName: DesktopLyricsManager.shared.isShowing ? "text.bubble.fill" : "text.bubble")
                             .font(.system(size: 11))
-                            .foregroundStyle(DesktopLyricsManager.shared.isShowing ? themeManager.accentColor : .secondary)
+                            .foregroundStyle(
+                                DesktopLyricsManager.shared.isShowing ? themeManager.accentColor : .secondary
+                            )
                     }
                     .buttonStyle(.plain)
                     .help("桌面悬浮歌词 (⇧⌘D)".localized)

@@ -93,4 +93,5 @@ struct SongsView: View {
     SongsView()
         .environment(PlayerManager())
         .environment(ThemeManager.shared)
+        .environment(LanguageManager.shared)
 }

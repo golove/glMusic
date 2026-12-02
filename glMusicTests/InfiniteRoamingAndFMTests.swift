@@ -126,9 +126,9 @@ final class InfiniteRoamingAndFMTests: XCTestCase {
         let testSong = APISong(
             id: 99999,
             name: "测试歌曲",
-            ar: [APIArtistBrief(id: 1, name: "测试艺人", picUrl: nil)],
-            al: APIAlbumBrief(id: 1, name: "测试专辑", picUrl: nil),
-            dt: 180000
+            artists: [APIArtistBrief(id: 1, name: "测试艺人", picUrl: nil)],
+            album: APIAlbumBrief(id: 1, name: "测试专辑", picUrl: nil),
+            duration: 180000
         )
 
         // 外部手动点播外部歌单应重置 FM 模式
@@ -141,8 +141,8 @@ final class InfiniteRoamingAndFMTests: XCTestCase {
         let player = PlayerManager()
         player.isPersonalFM = true
 
-        let song1 = APISong(id: 101, name: "FM曲目1", ar: nil, al: nil, dt: 100000)
-        let song2 = APISong(id: 102, name: "FM曲目2", ar: nil, al: nil, dt: 100000)
+        let song1 = APISong(id: 101, name: "FM曲目1", artists: nil, album: nil, duration: 100000)
+        let song2 = APISong(id: 102, name: "FM曲目2", artists: nil, album: nil, duration: 100000)
         player.playlist = [song1, song2]
         player.currentIndex = 0
         player.currentSong = song1

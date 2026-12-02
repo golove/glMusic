@@ -6,10 +6,7 @@
 //
 
 import SwiftUI
-import SwiftData
-
 struct ContentView: View {
-    @Environment(\.modelContext) private var modelContext
     @Environment(PlayerManager.self) private var player
     @Environment(ThemeManager.self) private var themeManager
     @Environment(LanguageManager.self) private var languageManager
@@ -41,10 +38,13 @@ struct ContentView: View {
                             .padding(.bottom, 16)
                             .zIndex(99)
                             .transition(.move(edge: .bottom).combined(with: .opacity))
+//                            .background{
+//                                PlayerBar
+//                            }
                     }
                 }
             }
-           
+
             .toolbar(removing: .sidebarToggle)
             .windowContainerBackground()
             .toolbarBackground(.hidden, for: .windowToolbar)
@@ -70,8 +70,13 @@ struct ContentView: View {
             player.updateTimeObserverFrequencyIfNeeded()
             guard !isNavigatingBack else { return }
             if let old = oldValue, old != newValue {
-                let topLevelItems: Set<String> = ["home", "daily", "playlistSquare", "browse", "radio", "search", "history", "artists", "albums", "songs", "downloaded"]
-                if let new = newValue, topLevelItems.contains(new) && !old.hasPrefix("playlist_") && !old.hasPrefix("album_") && !old.hasPrefix("artist_") && !old.hasPrefix("radio_") {
+                let topLevelItems: Set<String> = [
+                    "home", "daily", "playlistSquare", "browse", "radio",
+                    "search", "history", "artists", "albums", "songs", "downloaded"
+                ]
+                let isOldDrillDown = old.hasPrefix("playlist_") || old.hasPrefix("album_")
+                    || old.hasPrefix("artist_") || old.hasPrefix("radio_")
+                if let new = newValue, topLevelItems.contains(new) && !isOldDrillDown {
                     navigationStack.removeAll()
                 } else {
                     navigationStack.append(old)
@@ -234,4 +239,6 @@ extension View {
         .environment(PlayerManager())
         .environment(ThemeManager.shared)
         .environment(LanguageManager.shared)
+        .environment(DownloadManager.shared)
 }
+ 

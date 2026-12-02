@@ -149,7 +149,9 @@ struct UpdateModalView: View {
 
             // 操作按钮
             HStack(spacing: 12) {
-                if let release = updateManager.latestRelease, let url = URL(string: release.htmlUrl), updateManager.errorMessage != nil {
+                if let release = updateManager.latestRelease,
+                   let url = URL(string: release.htmlUrl),
+                   updateManager.errorMessage != nil {
                     Button("浏览器下载".localized) {
                         NSWorkspace.shared.open(url)
                     }

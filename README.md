@@ -60,7 +60,7 @@ glMusic-flutter/
 │           ├── ncm.rs              # 基于 ncm-api-rs 的网易云接口封装与本地持久化
 │           └── unblock.rs          # VIP 试听破解、负向词过滤与精确匹配引擎
 ├── .github/workflows/
-│   └── release.yml                 # GitHub Actions Windows 自动编译与发布工作流
+│   └── release-flutter.yml         # GitHub Actions Windows & Linux 自动编译与发布工作流
 └── docs/
     ├── logo.png                    # 应用图标
     └── glmusic_screenshot.jpg      # 桌面端界面预览图
@@ -72,9 +72,9 @@ glMusic-flutter/
 
 ### 方式一：GitHub Actions 自动打包 (Windows & Linux)
 
-仓库内置了 `.github/workflows/release.yml`：
-- 推送代码到 `glMusic-flutter` / `main` / `master` / `rust` 分支（或手动触发 `workflow_dispatch`），CI 会自动并行构建 Windows 与 Linux 客户端并上传构建产物。
-- 推送 `v*` 或含 `flutter` 的版本标签（例如 `git tag v1.0.0-flutter && git push origin v1.0.0-flutter`）时，会自动创建 GitHub Release 并附带：
+仓库内置了 `.github/workflows/release-flutter.yml`：
+- 推送代码到 `glMusic-flutter` 分支（或手动触发 `workflow_dispatch`），CI 会自动并行构建 Windows 与 Linux 客户端并上传构建产物。
+- 推送 `flutter-*` 版本标签（例如 `git tag flutter-v1.0.0 && git push origin flutter-v1.0.0`）时，会自动创建 GitHub Release 并附带：
   - **Windows (x64)**：`glmusic-flutter-windows-x64-setup.exe` 安装包与 `glmusic-flutter-windows-x64.zip` 便携包（内含 `glmusic-core.exe` 与 MSVC 运行时 DLL）
   - **Linux (x64 / amd64)**：`glmusic-flutter-linux-amd64.deb` 安装包与 `glmusic-flutter-linux-x64.tar.gz` 便携包（内含 `glmusic-core`）
 

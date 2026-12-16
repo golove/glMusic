@@ -2,10 +2,9 @@ name: Build & Release glMusic-flutter (Windows & Linux)
 
 on:
   push:
-    branches: [glMusic-flutter, main, master, rust]
+    branches: [glMusic-flutter]
     tags:
-      - 'v*'
-      - '*flutter*'
+      - 'flutter-*'
   workflow_dispatch:
 
 jobs:
@@ -277,5 +276,6 @@ jobs:
           files: release-assets/*
           draft: false
           prerelease: false
+          make_latest: 'false'
         env:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}

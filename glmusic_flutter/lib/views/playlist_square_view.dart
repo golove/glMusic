@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
+import '../models/app_theme.dart';
 import '../models/music.dart';
 import '../providers/player_provider.dart';
 import '../providers/theme_provider.dart';
@@ -56,9 +57,7 @@ class _PlaylistSquareViewState extends State<PlaylistSquareView> {
 
   void _onCategorySelected(String cat) {
     if (_currentCategory == cat) return;
-    setState(() {
-      _currentCategory = cat;
-    });
+    setState(() => _currentCategory = cat);
     _loadPlaylists();
   }
 
@@ -68,65 +67,86 @@ class _PlaylistSquareViewState extends State<PlaylistSquareView> {
     final player = context.read<PlayerProvider>();
 
     return Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
       children: [
-        // Category Pills Bar
-        Container(
-          height: 48,
-          padding: const EdgeInsets.symmetric(horizontal: 24),
-          alignment: Alignment.centerLeft,
-          child: ListView.separated(
-            scrollDirection: Axis.horizontal,
-            itemCount: _categories.length,
-            separatorBuilder: (_, _) => const SizedBox(width: 8),
-            itemBuilder: (ctx, index) {
-              final cat = _categories[index];
-              final isSelected = cat == _currentCategory;
-
-              return Center(
-                child: InkWell(
-                  onTap: () => _onCategorySelected(cat),
-                  borderRadius: BorderRadius.circular(16),
-                  child: Container(
-                    padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 6),
-                    decoration: BoxDecoration(
-                      color: isSelected
-                          ? theme.primaryColor.withValues(alpha: 0.2)
-                          : Colors.white.withValues(alpha: 0.05),
-                      borderRadius: BorderRadius.circular(16),
-                      border: isSelected
-                          ? Border.all(color: theme.primaryColor, width: 1)
-                          : Border.all(color: Colors.white.withValues(alpha: 0.08)),
-                    ),
-                    child: Text(
-                      cat,
-                      style: TextStyle(
-                        color: isSelected ? theme.primaryColor : Colors.white70,
-                        fontSize: 12,
-                        fontWeight: isSelected ? FontWeight.bold : FontWeight.normal,
-                      ),
-                    ),
-                  ),
+        // Editorial Header + Clean Filled Category Pills
+        Padding(
+          padding: const EdgeInsets.fromLTRB(32, 20, 32, 12),
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              const Text(
+                '歌单广场',
+                style: TextStyle(
+                  color: AppColors.textPrimary,
+                  fontSize: 26,
+                  fontWeight: FontWeight.w700,
+                  letterSpacing: -0.4,
                 ),
-              );
-            },
+              ),
+              const SizedBox(height: 14),
+              SizedBox(
+                height: 34,
+                child: ListView.separated(
+                  scrollDirection: Axis.horizontal,
+                  itemCount: _categories.length,
+                  separatorBuilder: (_, _) => const SizedBox(width: 8),
+                  itemBuilder: (ctx, index) {
+                    final cat = _categories[index];
+                    final isSelected = cat == _currentCategory;
+
+                    return MouseRegion(
+                      cursor: SystemMouseCursors.click,
+                      child: GestureDetector(
+                        onTap: () => _onCategorySelected(cat),
+                        child: AnimatedContainer(
+                          duration: const Duration(milliseconds: 160),
+                          padding: const EdgeInsets.symmetric(horizontal: 15),
+                          alignment: Alignment.center,
+                          decoration: BoxDecoration(
+                            color: isSelected
+                                ? theme.primaryColor
+                                : Colors.white.withValues(alpha: 0.055),
+                            borderRadius: BorderRadius.circular(17),
+                          ),
+                          child: Text(
+                            cat,
+                            style: TextStyle(
+                              color: isSelected ? Colors.white : AppColors.textSecondary,
+                              fontSize: 12.5,
+                              fontWeight: isSelected ? FontWeight.w600 : FontWeight.w400,
+                            ),
+                          ),
+                        ),
+                      ),
+                    );
+                  },
+                ),
+              ),
+            ],
           ),
         ),
 
         // Grid Content
         Expanded(
           child: _isLoading
-              ? const Center(child: CircularProgressIndicator())
+              ? Center(
+                  child: CircularProgressIndicator(
+                    strokeWidth: 2.2,
+                    valueColor: AlwaysStoppedAnimation<Color>(theme.primaryColor),
+                  ),
+                )
               : LayoutBuilder(
                   builder: (context, constraints) {
-                    final crossAxisCount = (constraints.maxWidth / 160).floor().clamp(4, 7);
+                    final crossAxisCount = (constraints.maxWidth / 172).floor().clamp(4, 6);
 
                     return GridView.builder(
-                      padding: const EdgeInsets.fromLTRB(28, 12, 28, 90),
+                      padding: const EdgeInsets.fromLTRB(32, 12, 32, 120),
                       gridDelegate: SliverGridDelegateWithFixedCrossAxisCount(
                         crossAxisCount: crossAxisCount,
-                        crossAxisSpacing: 16,
-                        mainAxisSpacing: 18,
-                        childAspectRatio: 0.78,
+                        crossAxisSpacing: 20,
+                        mainAxisSpacing: 24,
+                        childAspectRatio: 0.76,
                       ),
                       itemCount: _playlists.length,
                       itemBuilder: (ctx, index) {
@@ -135,9 +155,7 @@ class _PlaylistSquareViewState extends State<PlaylistSquareView> {
                           title: pl.name,
                           imageUrl: pl.coverImgUrl,
                           playCount: pl.playCount,
-                          onTap: () {
-                            player.navigateTo('playlistDetail', id: pl.id, meta: pl);
-                          },
+                          onTap: () => player.navigateTo('playlistDetail', id: pl.id, meta: pl),
                           onPlay: () async {
                             try {
                               final (_, songs) = await _core.getPlaylistDetail(pl.id);

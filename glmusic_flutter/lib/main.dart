@@ -4,6 +4,7 @@ import 'package:flutter/services.dart';
 import 'package:provider/provider.dart';
 import 'package:window_manager/window_manager.dart';
 
+import 'models/app_theme.dart';
 import 'models/music.dart';
 import 'providers/player_provider.dart';
 import 'providers/theme_provider.dart';
@@ -43,7 +44,7 @@ void main() async {
   WidgetsFlutterBinding.ensureInitialized();
 
   // Limit in-memory image cache to avoid memory bloat
-  PaintingBinding.instance.imageCache.maximumSizeBytes = 128 * 1024 * 1024; // 128 MB
+  PaintingBinding.instance.imageCache.maximumSizeBytes = 128 * 1024 * 1024;
   PaintingBinding.instance.imageCache.maximumSize = 300;
 
   // Desktop window configuration
@@ -51,8 +52,8 @@ void main() async {
     await windowManager.ensureInitialized();
 
     const windowOptions = WindowOptions(
-      size: Size(1160, 780),
-      minimumSize: Size(980, 640),
+      size: Size(1220, 800),
+      minimumSize: Size(1000, 660),
       center: true,
       backgroundColor: Colors.transparent,
       skipTaskbar: false,
@@ -66,8 +67,8 @@ void main() async {
     });
   }
 
-  // Initialize Rust backend service
-  RustCoreService().init();
+  // Initialize Rust backend service and wait until ready
+  await RustCoreService().init();
 
   runApp(
     MultiProvider(
@@ -92,25 +93,28 @@ class GLMusicApp extends StatelessWidget {
       debugShowCheckedModeBanner: false,
       theme: ThemeData(
         brightness: Brightness.dark,
-        scaffoldBackgroundColor: const Color(0xFF0F1115),
+        scaffoldBackgroundColor: AppColors.canvas,
         primaryColor: theme.primaryColor,
         colorScheme: ColorScheme.dark(
           primary: theme.primaryColor,
           secondary: theme.secondaryColor,
-          surface: const Color(0xFF181A20),
+          surface: AppColors.surface,
         ),
         fontFamily: Platform.isWindows ? 'Microsoft YaHei' : 'PingFang SC',
         useMaterial3: true,
-        // Apple style sleek scrollbars
+        splashColor: Colors.white.withValues(alpha: 0.05),
+        highlightColor: Colors.white.withValues(alpha: 0.04),
+        hoverColor: Colors.white.withValues(alpha: 0.04),
         scrollbarTheme: ScrollbarThemeData(
           thumbColor: WidgetStateProperty.resolveWith((states) {
-            if (states.contains(WidgetState.hovered) || states.contains(WidgetState.dragged)) {
-              return Colors.white.withValues(alpha: 0.35);
+            if (states.contains(WidgetState.hovered) ||
+                states.contains(WidgetState.dragged)) {
+              return Colors.white.withValues(alpha: 0.28);
             }
-            return Colors.white.withValues(alpha: 0.15);
+            return Colors.white.withValues(alpha: 0.12);
           }),
           radius: const Radius.circular(8),
-          thickness: WidgetStateProperty.all(6),
+          thickness: WidgetStateProperty.all(5),
         ),
       ),
       home: const MainShell(),
@@ -125,23 +129,32 @@ class MainShell extends StatelessWidget {
   Widget build(BuildContext context) {
     final player = context.watch<PlayerProvider>();
 
-    // Global desktop shortcuts
     return CallbackShortcuts(
       bindings: {
         // Space -> Toggle Play / Pause
         const SingleActivator(LogicalKeyboardKey.space): () {
-          // Only if not focused on text field
           final focus = FocusManager.instance.primaryFocus;
           if (focus == null || focus.context?.widget is! EditableText) {
             player.togglePlayPause();
           }
         },
+        // Cmd/Ctrl + K -> Jump to Search
+        const SingleActivator(LogicalKeyboardKey.keyK, control: true): () {
+          player.navigateTo('search');
+        },
+        const SingleActivator(LogicalKeyboardKey.keyK, meta: true): () {
+          player.navigateTo('search');
+        },
         // Cmd/Ctrl + Right -> Next Track
-        const SingleActivator(LogicalKeyboardKey.arrowRight, control: true): player.next,
-        const SingleActivator(LogicalKeyboardKey.arrowRight, meta: true): player.next,
+        const SingleActivator(LogicalKeyboardKey.arrowRight, control: true):
+            player.next,
+        const SingleActivator(LogicalKeyboardKey.arrowRight, meta: true):
+            player.next,
         // Cmd/Ctrl + Left -> Prev Track
-        const SingleActivator(LogicalKeyboardKey.arrowLeft, control: true): player.previous,
-        const SingleActivator(LogicalKeyboardKey.arrowLeft, meta: true): player.previous,
+        const SingleActivator(LogicalKeyboardKey.arrowLeft, control: true):
+            player.previous,
+        const SingleActivator(LogicalKeyboardKey.arrowLeft, meta: true):
+            player.previous,
         // Cmd/Ctrl + Up -> Volume Up
         const SingleActivator(LogicalKeyboardKey.arrowUp, control: true): () {
           player.setVolume((player.volume + 0.05).clamp(0.0, 1.0));
@@ -157,8 +170,10 @@ class MainShell extends StatelessWidget {
           player.setVolume((player.volume - 0.05).clamp(0.0, 1.0));
         },
         // Cmd/Ctrl + L -> Toggle Lyrics
-        const SingleActivator(LogicalKeyboardKey.keyL, control: true): player.toggleLyrics,
-        const SingleActivator(LogicalKeyboardKey.keyL, meta: true): player.toggleLyrics,
+        const SingleActivator(LogicalKeyboardKey.keyL, control: true):
+            player.toggleLyrics,
+        const SingleActivator(LogicalKeyboardKey.keyL, meta: true):
+            player.toggleLyrics,
         // Esc -> Close lyrics or queue
         const SingleActivator(LogicalKeyboardKey.escape): () {
           if (player.isShowingLyrics) {
@@ -174,44 +189,70 @@ class MainShell extends StatelessWidget {
           backgroundColor: Colors.transparent,
           body: Stack(
             children: [
-              // 1. Dynamic Bokeh Atmosphere Background with RepaintBoundary isolation
+              // 1. Ambient Obsidian Studio Mesh Background
               const Positioned.fill(
                 child: RepaintBoundary(
                   child: NightBokehBackground(),
                 ),
               ),
 
-              // 2. Main Window Layout
-              Column(
+              // 2. Native Full-Height Split View Layout
+              Row(
                 children: [
-                  // Top Title Bar & Window Drag Header
-                  const TitleBar(),
+                  // Full-Height Translucent Sidebar
+                  const Sidebar(),
 
-                  // Body: Sidebar + Dynamic Content
+                  // Right Main Pane (Glass Header + Scroll Content + Floating Dock)
                   Expanded(
-                    child: Row(
+                    child: Column(
                       children: [
-                        // Sidebar
-                        const Sidebar(),
+                        // Seamless Window Drag Header with Quick Search
+                        const TitleBar(),
 
-                        // Main Content Canvas
+                        // Main Canvas + Floating Player Bar + Queue Popover
                         Expanded(
                           child: Stack(
                             children: [
-                              // View Switcher with smooth subtle cross-fade
+                              // View Switcher
                               Positioned.fill(
                                 child: AnimatedSwitcher(
-                                  duration: const Duration(milliseconds: 200),
-                                  switchInCurve: Curves.easeOut,
-                                  switchOutCurve: Curves.easeIn,
+                                  duration: const Duration(milliseconds: 220),
+                                  switchInCurve: Curves.easeOutCubic,
+                                  switchOutCurve: Curves.easeInCubic,
                                   child: KeyedSubtree(
-                                    key: ValueKey('${player.currentNav.route}_${player.currentNav.id ?? 0}'),
+                                    key: ValueKey(
+                                      '${player.currentNav.route}_${player.currentNav.id ?? 0}_${player.currentNav.meta is String ? player.currentNav.meta : ""}',
+                                    ),
                                     child: _resolveView(player.currentNav),
                                   ),
                                 ),
                               ),
 
-                              // Floating Apple Music Player Bar Capsule
+                              // Subtle bottom atmospheric scrim so scrolling content melts cleanly behind the dock
+                              Positioned(
+                                left: 0,
+                                right: 0,
+                                bottom: 0,
+                                height: 108,
+                                child: IgnorePointer(
+                                  child: DecoratedBox(
+                                    decoration: BoxDecoration(
+                                      gradient: LinearGradient(
+                                        begin: Alignment.topCenter,
+                                        end: Alignment.bottomCenter,
+                                        colors: [
+                                          AppColors.canvas.withValues(alpha: 0.0),
+                                          AppColors.canvas.withValues(alpha: 0.65),
+                                          AppColors.canvas.withValues(alpha: 0.92),
+                                        ],
+                                        stops: const [0.0, 0.55, 1.0],
+                                      ),
+                                    ),
+                                  ),
+                                ),
+                              ),
+
+                              // Liquid Glass Floating Player Console
                               const Align(
                                 alignment: Alignment.bottomCenter,
                                 child: PlayerBar(),
@@ -228,7 +269,7 @@ class MainShell extends StatelessWidget {
                 ],
               ),
 
-              // 3. Fullscreen Synced Lyrics Overlay
+              // 3. Fullscreen Immersive Lyrics Overlay
               const LyricsOverlay(),
             ],
           ),
@@ -250,7 +291,9 @@ class MainShell extends StatelessWidget {
       case 'radio':
         return const RadioView();
       case 'search':
-        return const SearchView();
+        return SearchView(
+          initialQuery: nav.meta is String ? nav.meta as String : null,
+        );
       case 'playlistDetail':
         return PlaylistDetailView(
           playlistId: nav.id ?? 0,

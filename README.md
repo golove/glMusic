@@ -1,150 +1,127 @@
 <p align="center">
-  <img src="public/logo.png" width="128" height="128" alt="glMusic Icon" />
+  <img src="docs/logo.png" width="128" height="128" alt="glMusic Icon" />
 </p>
 
-<h1 align="center">glMusic (Rust Client for Windows)</h1>
+<h1 align="center">glMusic-flutter</h1>
 
 <p align="center">
-  <strong>基于 Rust + Tauri 2.0 构建的现代原生高颜值网易云音乐客户端 (Windows 专享优化版)</strong><br>
-  传承 glMusic (macOS 原生版) 极致 Apple Music 视觉质感，全面集成 <code>ncm-api-rs v0.1.0</code> 原生 SDK 与智能换源解灰引擎。
+  <strong>基于 Flutter + Rust 构建的跨平台原生高颜值网易云音乐桌面客户端</strong><br>
+  传承 glMusic (macOS 版) Apple Music 视觉质感，集成 <code>ncm-api-rs v0.1.0</code> 原生 Rust 核心服务与智能换源解灰引擎。
 </p>
 
 <p align="center">
-  <img src="https://img.shields.io/badge/Release-v0.3.5-0071e3?style=flat-square" alt="Version" />
-  <img src="https://img.shields.io/badge/Platform-Windows%2010%20%2F%2011%20(x64)-0078d4?style=flat-square&logo=windows" alt="Platform" />
-  <img src="https://img.shields.io/badge/Language-Rust%202021%20%2F%20TypeScript-F05138?style=flat-square&logo=rust" alt="Language" />
-  <img src="https://img.shields.io/badge/Framework-Tauri%202.0%20%2B%20Vue%203-0071e3?style=flat-square" alt="Framework" />
+  <img src="https://img.shields.io/badge/Platform-Windows%20%2F%20macOS%20%2F%20Linux-0078d4?style=flat-square" alt="Platform" />
+  <img src="https://img.shields.io/badge/UI-Flutter-02569B?style=flat-square&logo=flutter" alt="UI" />
+  <img src="https://img.shields.io/badge/Backend-Rust%20%2F%20Axum-F05138?style=flat-square&logo=rust" alt="Backend" />
   <img src="https://img.shields.io/badge/API-ncm--api--rs%20v0.1.0-brightgreen?style=flat-square" alt="API" />
   <img src="https://img.shields.io/badge/License-MIT-blue?style=flat-square" alt="License" />
+</p>
+
+<p align="center">
+  <img src="docs/glmusic_screenshot.jpg" alt="glMusic-flutter Desktop Preview" width="880" />
 </p>
 
 ---
 
 ## 📖 项目简介
 
-本项目为 **glMusic** 的 Windows 原生轻量客户端工程（后续将另起独立分支支持 Linux）。后端完全使用 **Rust** 编写，通过整合网易云音乐原生 Rust SDK **`ncm-api-rs` (v0.1.0)** 直接与网易云服务器加密直连通信，**彻底摆脱对外部 Node.js 服务的依赖**。
+本项目采用 **Flutter 桌面端 + Rust 本地核心服务 (`glmusic-core`)** 的双层架构：前端使用 Flutter 原生渲染，后端基于 **Rust + Axum 0.7** 与 **`ncm-api-rs v0.1.0`** 直接加密通信网易云服务器，**彻底摆脱对外部 Node.js 服务的依赖**。
 
-### ✨ Windows 专属优化体验：
-- 🪟 **沉浸式无边框磨砂窗口**：告别 Windows 传统白条标题栏，配合自定义顶部控制栏（历史前进/后退、实时播放状态、最小化/最大化/关闭按钮与双击最大化拖拽）。
-- 🎨 **极致 Windows 字体抗锯齿排版**：全面优化 ClearType 文本渲染，超细长半透明微光滚动条。
-- 🌆 **拟真 19 光斑城市夜景流光背景**：支持 GPU 硬件 3D 合成加速，提供“全效”、“轻量节能”、“极简暗黑”三档性能模式切换。
-- 🎤 **Apple Music 风格全屏沉浸歌词**：支持弹性缩放呼吸高亮、上下视野柔和渐隐，以及“译文对照”与“大字/标准”字号即时切换。
-- 💊 **悬浮胶囊播放条 (PlayerBar)**：全音质自由切换 (标准 / 极高 / 无损 / Hi-Res)、可点击歌手/专辑跳转详情页。
-- 🔓 **VIP 试听限制自动换源与解灰**：内置 GD 音乐台全曲 320k 匹配引擎，破解 VIP 30s/45s 试听限制。
-- 📱 **网易云官方二维码扫码登录**：支持手机端网易云音乐扫一扫登录，会话 Cookie 跨平台自动安全持久化存储。
+### ✨ 核心特性
+
+- 🪟 **无边框沉浸式桌面窗口**：通过 `window_manager` 隐藏系统原生标题栏，搭配自定义顶部控制栏（`TitleBar`，含历史导航、快捷搜索与窗口控制）及半透明全高侧边导航栏（`Sidebar`）。
+- 🎨 **Obsidian Studio 视觉体系与 6 款动态主题**：内置「绯红流光 / 极光青岚 / 深海蔚蓝 / 森屿松烟 / 琥珀暮光 / 秘境紫韵」主题切换，搭配动态环境流光画布（`NightBokehBackground`）。
+- 💊 **悬浮液态玻璃播放控制台 (`PlayerBar`)**：支持音质切换、播放模式、音量调节与点击歌手/专辑跳转详情页；配套实时可拖拽排序的播放队列抽屉（`QueueDrawer`）。
+- 🎤 **全屏沉浸式歌词 (`LyricsOverlay`)**：支持动态歌词同步滚动、点击定位跳转以及交互式译文对照体验。
+- 🧭 **完整音乐浏览与个人曲库**：涵盖首页推荐、每日推荐、歌单广场、排行榜与浏览、播客电台、全局搜索、歌单/专辑/歌手详情，以及本地持久化收藏与播放历史。
+- 🔓 **VIP 试听限制自动换源与解灰 (`unblock.rs`)**：内置翻唱 / 伴奏 / Remix / DJ / 片段等负向词过滤与歌手、时长精准校验，自动匹配完整音源。
+- 📱 **网易云官方二维码扫码登录**：支持扫码登录并在本地持久化存储会话 Cookie、播放历史与收藏数据。
 
 ---
 
-## 📦 项目架构
+## 🏗️ 架构设计与目录结构
 
-```
-glMusicRust/
-├── src-tauri/                 # Rust 后端核心
-│   ├── Cargo.toml            # 依赖配置：ncm-api-rs = "0.1.0", tauri = "2.0", tokio
-│   ├── tauri.conf.json       # Tauri 窗口与多平台打包配置
-│   └── src/
-│       ├── main.rs           # 应用入口 (Windows / Linux)
-│       ├── lib.rs            # Tauri 注册与初始化
-│       ├── ncm.rs            # 基于 ncm-api-rs v0.1.0 的网易云核心服务
-│       ├── unblock.rs        # VIP 试听破解与智能换源引擎
-│       └── commands.rs       # 暴露给前端的高性能 IPC 命令
-├── src/                      # 前端交互与 UI (Vue 3 + TypeScript)
-│   ├── stores/player.ts      # 响应式全局播放器引擎
-│   ├── services/api.ts       # 封装 Tauri IPC 与数据映射
-│   ├── types/music.ts        # TypeScript 数据模型定义
-│   ├── components/
-│   │   ├── NightBokehBackground.vue  # 19 光斑拟真夜景流光背景
-│   │   ├── Sidebar.vue               # macOS HIG 质感毛玻璃侧边导航
-│   │   ├── PlayerBar.vue             # 悬浮胶囊播放条与音质切换
-│   │   ├── LyricsView.vue            # Apple Music 风格全屏动效歌词
-│   │   ├── QueueDrawer.vue           # 播放队列抽屉
-│   │   └── LoginModal.vue            # 网易云二维码扫码登录弹窗
-│   └── views/                        # 各大核心功能页面
-├── .github/workflows/        # GitHub Actions 自动化多平台构建
-│   └── release.yml           # 自动化构建 Windows (.msi/.exe) 与 Linux (.deb/.AppImage)
-├── Dockerfile.linux          # Linux 独立打包容器
-└── scripts/
-    ├── build-windows.sh      # Windows 打包脚本
-    └── build-linux.sh        # Linux 打包脚本
+应用启动时，Flutter 客户端通过 `RustCoreService` 自动探测并拉起同目录或开发构建目录中的 `glmusic-core` 可执行文件，默认监听 `http://127.0.0.1:19980/api/*`（端口被占用时自动回退可用端口）提供本地 RESTful API 与持久化能力。
+
+```text
+glMusic-flutter/
+├── glmusic_flutter/                # Flutter 桌面端工程
+│   ├── lib/
+│   │   ├── main.dart               # 应用入口、窗口初始化、全局快捷键与主框架
+│   │   ├── models/                 # 数据模型 (music.dart) 与主题设计令牌 (app_theme.dart)
+│   │   ├── providers/              # 状态管理 (player_provider.dart, theme_provider.dart)
+│   │   ├── services/               # Rust 核心进程通信 (rust_core_service.dart) 与音频服务 (audio_service.dart)
+│   │   ├── components/             # 共享组件 (TitleBar, Sidebar, PlayerBar, LyricsOverlay, QueueDrawer 等)
+│   │   └── views/                  # 功能页面 (首页、每日推荐、歌单广场、浏览、电台、搜索、详情、历史、收藏)
+│   └── rust/                       # Rust 本地后端核心 (glmusic-core)
+│       ├── Cargo.toml              # 依赖配置：axum 0.7, tokio, reqwest, ncm-api-rs 0.1.0
+│       └── src/
+│           ├── main.rs             # Axum HTTP 服务与路由分发 (127.0.0.1:19980)
+│           ├── ncm.rs              # 基于 ncm-api-rs 的网易云接口封装与本地持久化
+│           └── unblock.rs          # VIP 试听破解、负向词过滤与精确匹配引擎
+├── .github/workflows/
+│   └── release.yml                 # GitHub Actions Windows 自动编译与发布工作流
+└── docs/
+    ├── logo.png                    # 应用图标
+    └── glmusic_screenshot.jpg      # 桌面端界面预览图
 ```
 
 ---
 
-## 🚀 编译与构建 (Windows & Linux)
+## 🚀 编译与构建
 
-### 方式一：利用 GitHub Actions 云端一键打包（推荐，无需本地配置环境）
+### 方式一：GitHub Actions 自动打包 (Windows & Linux)
 
-仓库内置了完整的 `.github/workflows/release.yml`：
-1. 将代码推送到 GitHub 仓库并打一个版本标签（例如 `v0.3.5`）：
-   ```bash
-   git tag v0.3.5
-   git push origin v0.3.5
-   ```
-2. GitHub Actions 将自动在云端微软 Windows 与 Ubuntu 环境中并行编译：
-   - **Windows**：自动生成 `glMusic_0.3.5_x64-setup.exe` 和 `.msi` 安装包。
-   - **Linux**：自动生成 `glMusic_0.3.5_amd64.deb` 和 `glMusic.AppImage` 免安装单文件。
+仓库内置了 `.github/workflows/release.yml`：
+- 推送代码到 `glMusic-flutter` / `main` / `master` / `rust` 分支（或手动触发 `workflow_dispatch`），CI 会自动并行构建 Windows 与 Linux 客户端并上传构建产物。
+- 推送 `v*` 或含 `flutter` 的版本标签（例如 `git tag v1.0.0-flutter && git push origin v1.0.0-flutter`）时，会自动创建 GitHub Release 并附带：
+  - **Windows (x64)**：`glmusic-flutter-windows-x64-setup.exe` 安装包与 `glmusic-flutter-windows-x64.zip` 便携包（内含 `glmusic-core.exe` 与 MSVC 运行时 DLL）
+  - **Linux (x64 / amd64)**：`glmusic-flutter-linux-amd64.deb` 安装包与 `glmusic-flutter-linux-x64.tar.gz` 便携包（内含 `glmusic-core`）
 
 ---
 
-### 方式二：在 Windows 本地编译构建
+### 方式二：本地开发与构建 (Windows / macOS / Linux)
 
 #### 环境要求：
-- [Rust](https://www.rust-lang.org/) (MSVC 工具链：`rustup default stable-x86_64-pc-windows-msvc`)
-- [Node.js](https://nodejs.org/) (v18+) 与 [pnpm](https://pnpm.io/)
-- C++ 生成工具 (Visual Studio Build Tools，勾选 "C++ 桌面开发")
+- [Flutter SDK](https://docs.flutter.dev/get-started/install)（Stable，需启用对应桌面平台支持）
+- [Rust 工具链](https://www.rust-lang.org/tools/install)（Windows 需配合 Visual Studio Build Tools C++ 桌面开发组件）
 
-#### 执行构建：
+#### 1. 编译 Rust 核心服务 (`glmusic-core`)
+```bash
+cd glmusic_flutter/rust
+cargo build --release
+```
+
+#### 2. 开发调试运行
+```bash
+cd glmusic_flutter
+flutter pub get
+
+# Windows
+flutter run -d windows
+
+# macOS
+flutter run -d macos
+
+# Linux
+flutter run -d linux
+```
+> 注：开发模式下 `RustCoreService` 会自动查找 `rust/target/release/` 或 `rust/target/debug/` 下的 `glmusic-core` 进程并启动；也可手动在 `glmusic_flutter/rust` 目录运行 `cargo run --release` 作为外部守护进程调试。
+
+#### 3. Windows Release 独立打包
 ```powershell
-# 1. 安装前端依赖
-pnpm install
+# 1. 构建 Rust 核心
+cd glmusic_flutter/rust
+cargo build --release
 
-# 2. 调试运行
-pnpm tauri dev
+# 2. 构建 Flutter Windows Release
+cd ..
+flutter config --enable-windows-desktop
+flutter pub get
+flutter build windows --release
 
-# 3. 打包生成 Windows 安装包 (.exe / .msi)
-pnpm tauri build
-```
-打包成功后，可在 `src-tauri/target/release/bundle/nsis/` 中找到安装程序。
-
----
-
-### 方式三：在 Linux (Ubuntu / Debian / Arch / Fedora) 本地编译构建
-
-#### 环境要求（以 Ubuntu / Debian 为例）：
-```bash
-sudo apt-get update
-sudo apt-get install -y \
-    build-essential \
-    curl \
-    libwebkit2gtk-4.1-dev \
-    libappindicator3-dev \
-    librsvg2-dev \
-    patchelf \
-    libasound2-dev \
-    libssl-dev \
-    pkg-config
-```
-
-#### 执行构建：
-```bash
-# 1. 安装前端依赖
-pnpm install
-
-# 2. 调试运行
-pnpm tauri dev
-
-# 3. 打包生成 Linux 安装包 (.deb / .AppImage)
-pnpm tauri build
-```
-打包生成的文件位于 `src-tauri/target/release/bundle/deb/` 与 `src-tauri/target/release/bundle/appimage/`。
-
----
-
-### 方式四：在 macOS 上通过 Docker 构建 Linux 版本
-
-如果你当前在 macOS 上开发，也可以直接运行 Docker 构建 Linux 原生包：
-```bash
-./scripts/build-linux.sh
+# 3. 将 glmusic-core.exe 复制到 Flutter Release 输出目录 (glmusic.exe 同级目录)
+copy rust\target\release\glmusic-core.exe build\windows\x64\runner\Release\
 ```
 
 ---
@@ -154,15 +131,18 @@ pnpm tauri build
 | 快捷键 | 功能 |
 | :--- | :--- |
 | <kbd>Space</kbd> | 播放 / 暂停 |
+| <kbd>Ctrl / Cmd</kbd> + <kbd>K</kbd> | 跳转至搜索页 |
 | <kbd>Ctrl / Cmd</kbd> + <kbd>→</kbd> | 下一首 |
 | <kbd>Ctrl / Cmd</kbd> + <kbd>←</kbd> | 上一首 |
 | <kbd>Ctrl / Cmd</kbd> + <kbd>↑</kbd> | 增加音量 (+5%) |
 | <kbd>Ctrl / Cmd</kbd> + <kbd>↓</kbd> | 降低音量 (-5%) |
+| <kbd>Ctrl / Cmd</kbd> + <kbd>L</kbd> | 打开 / 关闭全屏歌词 |
+| <kbd>Esc</kbd> | 关闭全屏歌词或播放队列抽屉 |
 
 ---
 
 ## 📄 开源许可
 
-本项目遵循 [MIT License](LICENSE)。
-网易云音乐 API 底层由 [ncm-api-rs](https://crates.io/crates/ncm-api-rs) 提供支持。
+本项目遵循 MIT License。  
+网易云音乐 API 底层由 [ncm-api-rs](https://crates.io/crates/ncm-api-rs) 提供支持。  
 音乐版权归网易云音乐及各唱片公司所有，本项目仅供交流学习使用。

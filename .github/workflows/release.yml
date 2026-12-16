@@ -1,18 +1,17 @@
-name: Build & Release glMusic (Windows)
+name: Build & Release glMusic-flutter (Windows & Linux)
 
 on:
   push:
-    branches: [main, master, rust]
+    branches: [glMusic-flutter, main, master, rust]
     tags:
       - 'v*'
+      - '*flutter*'
   workflow_dispatch:
 
 jobs:
   build-windows:
-    name: Build Windows Flutter + Rust Native Client
+    name: Build Windows Flutter + Rust
     runs-on: windows-latest
-    permissions:
-      contents: write
 
     steps:
       - name: Checkout repository
@@ -43,59 +42,239 @@ jobs:
           flutter pub get
           flutter build windows --release
 
-      - name: Bundle Rust Core & Package App
+      - name: Bundle Rust Core & Package Portable Zip + Installer
         shell: bash
         run: |
-          # Find release folder containing glmusic.exe
+          set -e
           RELEASE_DIR="glmusic_flutter/build/windows/x64/runner/Release"
           if [ ! -d "$RELEASE_DIR" ]; then
             RELEASE_DIR=$(find glmusic_flutter/build/windows -type f -name "glmusic.exe" -exec dirname {} \; | head -n 1)
           fi
           echo "Target Release directory: $RELEASE_DIR"
 
-          # Copy glmusic-core.exe next to glmusic.exe
           cp glmusic_flutter/rust/target/release/glmusic-core.exe "$RELEASE_DIR/"
 
-          # Copy MSVC runtime DLLs so the package is 100% standalone on clean Windows / VMs
           set +e
           for dll in vcruntime140.dll vcruntime140_1.dll msvcp140.dll msvcp140_1.dll msvcp140_2.dll msvcp140_atomic_wait.dll msvcp140_codecvt_ids.dll; do
             if [ -f "/c/Windows/System32/$dll" ]; then
-              echo "Copying /c/Windows/System32/$dll"
               cp -f "/c/Windows/System32/$dll" "$RELEASE_DIR/"
             elif [ -f "C:/Windows/System32/$dll" ]; then
-              echo "Copying C:/Windows/System32/$dll"
               cp -f "C:/Windows/System32/$dll" "$RELEASE_DIR/"
             fi
           done
           set -e
 
-          # Compress Release folder to zip located in root GITHUB_WORKSPACE
-          cd "$RELEASE_DIR"
-          7z a -tzip -mx=9 "$GITHUB_WORKSPACE/glmusic-windows-x64.zip" *
-          
-          # Verify file exists
-          ls -lh "$GITHUB_WORKSPACE/glmusic-windows-x64.zip"
+          OUT_DIR="$GITHUB_WORKSPACE/dist-windows"
+          mkdir -p "$OUT_DIR"
 
-      - name: Upload Windows Artifact
+          (
+            cd "$RELEASE_DIR"
+            7z a -tzip -mx=9 "$OUT_DIR/glmusic-flutter-windows-x64.zip" *
+          )
+
+          ISCC_BIN=$(command -v ISCC || true)
+          if [ -z "$ISCC_BIN" ] && [ -f "/c/Program Files (x86)/Inno Setup 6/ISCC.exe" ]; then
+            ISCC_BIN="/c/Program Files (x86)/Inno Setup 6/ISCC.exe"
+          fi
+          if [ -z "$ISCC_BIN" ]; then
+            echo "Inno Setup ISCC.exe not found"
+            exit 1
+          fi
+
+          WIN_RELEASE_DIR=$(cygpath -w "$(pwd)/$RELEASE_DIR")
+          WIN_OUT_DIR=$(cygpath -w "$OUT_DIR")
+          WIN_ICON=$(cygpath -w "$(pwd)/glmusic_flutter/windows/runner/resources/app_icon.ico")
+          ISS_FILE="$GITHUB_WORKSPACE/installer.iss"
+
+          cat > "$ISS_FILE" <<EOF
+          [Setup]
+          AppId={{7D6D8F3A-4B2C-4F5A-9E6A-3B1C2D4E5F60}
+          AppName=glMusic-flutter
+          AppVersion=1.0.0
+          AppPublisher=golove
+          DefaultDirName={autopf}\\glMusic-flutter
+          DefaultGroupName=glMusic-flutter
+          OutputDir=${WIN_OUT_DIR}
+          OutputBaseFilename=glmusic-flutter-windows-x64-setup
+          SetupIconFile=${WIN_ICON}
+          UninstallDisplayIcon={app}\\glmusic.exe
+          Compression=lzma2
+          SolidCompression=yes
+          WizardStyle=modern
+          PrivilegesRequired=lowest
+          ArchitecturesAllowed=x64compatible
+          ArchitecturesInstallIn64BitMode=x64compatible
+
+          [Languages]
+          Name: "english"; MessagesFile: "compiler:Default.isl"
+
+          [Tasks]
+          Name: "desktopicon"; Description: "{cm:CreateDesktopIcon}"; GroupDescription: "{cm:AdditionalIcons}"
+
+          [Files]
+          Source: "${WIN_RELEASE_DIR}\\*"; DestDir: "{app}"; Flags: ignoreversion recursesubdirs createallsubdirs
+
+          [Icons]
+          Name: "{group}\\glMusic-flutter"; Filename: "{app}\\glmusic.exe"
+          Name: "{autodesktop}\\glMusic-flutter"; Filename: "{app}\\glmusic.exe"; Tasks: desktopicon
+
+          [Run]
+          Filename: "{app}\\glmusic.exe"; Description: "{cm:LaunchProgram,glMusic-flutter}"; Flags: nowait postinstall skipifsilent
+          EOF
+
+          "$ISCC_BIN" "$(cygpath -w "$ISS_FILE")"
+          ls -lh "$OUT_DIR"
+
+      - name: Upload Windows Artifacts
         uses: actions/upload-artifact@v4
-        if: "!startsWith(github.ref, 'refs/tags/')"
         with:
-          name: glmusic-windows-x64
-          path: glmusic-windows-x64.zip
+          name: glmusic-flutter-windows-x64
+          path: dist-windows/
           if-no-files-found: error
+
+  build-linux:
+    name: Build Linux Flutter + Rust
+    runs-on: ubuntu-latest
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Install Linux Build Dependencies
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y \
+            clang \
+            cmake \
+            ninja-build \
+            pkg-config \
+            libgtk-3-dev \
+            liblzma-dev \
+            libssl-dev \
+            libgstreamer1.0-dev \
+            libgstreamer-plugins-base1.0-dev
+
+      - name: Install Rust Stable
+        uses: dtolnay/rust-toolchain@stable
+
+      - name: Setup Flutter
+        uses: subosito/flutter-action@v2
+        with:
+          channel: 'stable'
+          cache: true
+
+      - name: Build Rust Backend Core (glmusic-core)
+        run: |
+          cd glmusic_flutter/rust
+          cargo build --release
+
+      - name: Build Flutter Linux Desktop
+        run: |
+          cd glmusic_flutter
+          flutter config --enable-linux-desktop
+          flutter pub get
+          flutter build linux --release
+
+      - name: Bundle Rust Core & Package Tarball + .deb
+        run: |
+          set -e
+          BUNDLE_DIR="glmusic_flutter/build/linux/x64/release/bundle"
+          if [ ! -d "$BUNDLE_DIR" ]; then
+            BUNDLE_DIR=$(find glmusic_flutter/build/linux -type f -name "glmusic" -exec dirname {} \; | head -n 1)
+          fi
+          echo "Target Linux bundle directory: $BUNDLE_DIR"
+
+          cp glmusic_flutter/rust/target/release/glmusic-core "$BUNDLE_DIR/"
+          chmod +x "$BUNDLE_DIR/glmusic" "$BUNDLE_DIR/glmusic-core"
+
+          OUT_DIR="$GITHUB_WORKSPACE/dist-linux"
+          mkdir -p "$OUT_DIR"
+
+          tar -C "$BUNDLE_DIR" -czf "$OUT_DIR/glmusic-flutter-linux-x64.tar.gz" .
+
+          DEB_ROOT="$GITHUB_WORKSPACE/deb-pkg"
+          rm -rf "$DEB_ROOT"
+          mkdir -p \
+            "$DEB_ROOT/DEBIAN" \
+            "$DEB_ROOT/opt/glmusic" \
+            "$DEB_ROOT/usr/local/bin" \
+            "$DEB_ROOT/usr/share/applications" \
+            "$DEB_ROOT/usr/share/icons/hicolor/512x512/apps"
+
+          cp -a "$BUNDLE_DIR/." "$DEB_ROOT/opt/glmusic/"
+          ln -s /opt/glmusic/glmusic "$DEB_ROOT/usr/local/bin/glmusic"
+          cp glmusic_flutter/assets/logo.png "$DEB_ROOT/usr/share/icons/hicolor/512x512/apps/com.glmusic.glmusic.png"
+
+          cat > "$DEB_ROOT/usr/share/applications/com.glmusic.glmusic.desktop" <<'EOF'
+          [Desktop Entry]
+          Name=glMusic-flutter
+          Comment=Native Desktop NetEase Cloud Music Client (Flutter + Rust)
+          Exec=/opt/glmusic/glmusic
+          Icon=com.glmusic.glmusic
+          Terminal=false
+          Type=Application
+          Categories=AudioVideo;Audio;Music;Player;
+          StartupWMClass=com.glmusic.glmusic
+          EOF
+
+          cat > "$DEB_ROOT/DEBIAN/control" <<'EOF'
+          Package: glmusic-flutter
+          Version: 1.0.0
+          Section: sound
+          Priority: optional
+          Architecture: amd64
+          Maintainer: golove
+          Depends: libgtk-3-0, libgstreamer1.0-0, gstreamer1.0-plugins-base, gstreamer1.0-plugins-good
+          Description: glMusic-flutter desktop music player (Flutter + Rust)
+          EOF
+
+          chmod 0755 "$DEB_ROOT/DEBIAN"
+          chmod 0644 "$DEB_ROOT/DEBIAN/control"
+          chmod 0644 "$DEB_ROOT/usr/share/applications/com.glmusic.glmusic.desktop"
+          chmod 0644 "$DEB_ROOT/usr/share/icons/hicolor/512x512/apps/com.glmusic.glmusic.png"
+
+          dpkg-deb --build --root-owner-group "$DEB_ROOT" "$OUT_DIR/glmusic-flutter-linux-amd64.deb"
+          ls -lh "$OUT_DIR"
+
+      - name: Upload Linux Artifacts
+        uses: actions/upload-artifact@v4
+        with:
+          name: glmusic-flutter-linux-x64
+          path: dist-linux/
+          if-no-files-found: error
+
+  release:
+    name: Publish GitHub Release
+    runs-on: ubuntu-latest
+    needs: [build-windows, build-linux]
+    if: startsWith(github.ref, 'refs/tags/')
+    permissions:
+      contents: write
+
+    steps:
+      - name: Download All Build Artifacts
+        uses: actions/download-artifact@v4
+        with:
+          path: release-assets
+          merge-multiple: true
+
+      - name: List Release Assets
+        run: ls -lh release-assets/
 
       - name: Create GitHub Release
         uses: softprops/action-gh-release@v2
-        if: startsWith(github.ref, 'refs/tags/v')
         with:
-          name: 'glMusic Windows ${{ github.ref_name }}'
+          name: 'glMusic-flutter ${{ github.ref_name }}'
           body: |
-            ## glMusic Native Desktop (Flutter + Rust)
-            
-            - **High Performance**: Native C++ / Skia / Impeller rendering with 120 FPS buttery smooth resizing.
-            - **Apple Music HIG**: Authentic macOS aesthetics, 6 dynamic themes, 19 drifting bokeh atmosphere spots.
-            - **Rust Core**: Unblock VIP songs, high-res lyrics synchronization, offline persistence.
-          files: glmusic-windows-x64.zip
+            ## glMusic-flutter Native Desktop (Flutter + Rust)
+
+            - **Windows (x64)**:
+              - `glmusic-flutter-windows-x64-setup.exe` (Windows Installer)
+              - `glmusic-flutter-windows-x64.zip` (Portable Package with `glmusic-core.exe` & MSVC Runtime)
+            - **Linux (x64 / amd64)**:
+              - `glmusic-flutter-linux-amd64.deb` (Debian / Ubuntu Installer)
+              - `glmusic-flutter-linux-x64.tar.gz` (Portable Archive with `glmusic-core`)
+          files: release-assets/*
           draft: false
           prerelease: false
         env:

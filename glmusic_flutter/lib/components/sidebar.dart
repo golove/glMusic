@@ -1,5 +1,8 @@
+import 'dart:io';
+import 'dart:ui';
 import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
+import 'package:window_manager/window_manager.dart';
 import 'package:cached_network_image/cached_network_image.dart';
 import '../models/app_theme.dart';
 import '../models/music.dart';
@@ -34,6 +37,7 @@ class _SidebarState extends State<Sidebar> {
   void _showLoginDialog() {
     showDialog(
       context: context,
+      barrierColor: Colors.black.withValues(alpha: 0.65),
       builder: (ctx) => _QrLoginDialog(
         onSuccess: (profile) {
           setState(() => _userProfile = profile);
@@ -46,79 +50,105 @@ class _SidebarState extends State<Sidebar> {
   @override
   Widget build(BuildContext context) {
     final player = context.watch<PlayerProvider>();
-    final theme = context.watch<ThemeProvider>();
     final currentRoute = player.currentNav.route;
 
     return Container(
-      width: 220,
+      width: 232,
       decoration: BoxDecoration(
-        color: Colors.black.withValues(alpha: 0.22),
-        border: Border(
+        color: AppColors.sidebarBg.withValues(alpha: 0.78),
+        border: const Border(
           right: BorderSide(
-            color: Colors.white.withValues(alpha: 0.06),
-            width: 0.5,
+            color: AppColors.borderSubtle,
+            width: 0.8,
           ),
         ),
       ),
       child: Column(
         children: [
-          // Logo & App Name Header
-          Padding(
-            padding: const EdgeInsets.fromLTRB(16, 18, 16, 12),
-            child: Row(
-              children: [
-                Container(
-                  width: 32,
-                  height: 32,
-                  decoration: BoxDecoration(
-                    gradient: LinearGradient(
-                      colors: theme.gradientColors,
-                      begin: Alignment.topLeft,
-                      end: Alignment.bottomRight,
+          // Top draggable window region (leaves native breathing room for macOS traffic lights)
+          GestureDetector(
+            behavior: HitTestBehavior.translucent,
+            onPanStart: (_) => windowManager.startDragging(),
+            child: Padding(
+              padding: EdgeInsets.fromLTRB(
+                18,
+                Platform.isMacOS ? 46 : 20,
+                18,
+                14,
+              ),
+              child: Row(
+                children: [
+                  Container(
+                    width: 30,
+                    height: 30,
+                    decoration: BoxDecoration(
+                      borderRadius: BorderRadius.circular(8),
+                      boxShadow: [
+                        BoxShadow(
+                          color: Colors.black.withValues(alpha: 0.28),
+                          blurRadius: 10,
+                          offset: const Offset(0, 3),
+                        ),
+                      ],
                     ),
-                    borderRadius: BorderRadius.circular(8),
-                    boxShadow: [
-                      BoxShadow(
-                        color: theme.primaryColor.withValues(alpha: 0.35),
-                        blurRadius: 10,
-                        offset: const Offset(0, 3),
+                    child: ClipRRect(
+                      borderRadius: BorderRadius.circular(8),
+                      child: Image.asset(
+                        'assets/logo.png',
+                        width: 30,
+                        height: 30,
+                        fit: BoxFit.cover,
+                        filterQuality: FilterQuality.high,
                       ),
-                    ],
+                    ),
                   ),
-                  child: const Icon(
-                    Icons.music_note_rounded,
-                    color: Colors.white,
-                    size: 20,
+                  const SizedBox(width: 10),
+                  const Text(
+                    'glMusic',
+                    style: TextStyle(
+                      color: AppColors.textPrimary,
+                      fontSize: 16.5,
+                      fontWeight: FontWeight.w700,
+                      letterSpacing: -0.2,
+                    ),
                   ),
-                ),
-                const SizedBox(width: 10),
-                const Text(
-                  'glMusic',
-                  style: TextStyle(
-                    color: Colors.white,
-                    fontSize: 17,
-                    fontWeight: FontWeight.w700,
-                    letterSpacing: 0.5,
+                  const Spacer(),
+                  Container(
+                    padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 2),
+                    decoration: BoxDecoration(
+                      color: Colors.white.withValues(alpha: 0.06),
+                      borderRadius: BorderRadius.circular(5),
+                    ),
+                    child: const Text(
+                      'STUDIO',
+                      style: TextStyle(
+                        color: AppColors.textMuted,
+                        fontSize: 9,
+                        fontWeight: FontWeight.w700,
+                        letterSpacing: 0.8,
+                      ),
+                    ),
                   ),
-                ),
-              ],
+                ],
+              ),
             ),
           ),
 
-          // Main Navigation Items
+          // Main Navigation List
           Expanded(
             child: ListView(
-              padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
+              padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 4),
               children: [
+                const _SectionLabel('探索发现'),
                 _NavItem(
                   title: '现在就听',
-                  icon: Icons.play_circle_fill_rounded,
+                  icon: Icons.play_circle_filled_rounded,
                   isSelected: currentRoute == 'home',
                   onTap: () => player.navigateTo('home'),
                 ),
                 _NavItem(
                   title: '每日推荐',
-                  icon: Icons.calendar_today_rounded,
+                  icon: Icons.auto_awesome_rounded,
                   isSelected: currentRoute == 'daily',
                   onTap: () => player.navigateTo('daily'),
                 ),
@@ -129,14 +159,14 @@ class _SidebarState extends State<Sidebar> {
                   onTap: () => player.navigateTo('playlistSquare'),
                 ),
                 _NavItem(
-                  title: '浏览',
-                  icon: Icons.explore_rounded,
+                  title: '排行榜',
+                  icon: Icons.bar_chart_rounded,
                   isSelected: currentRoute == 'browse',
                   onTap: () => player.navigateTo('browse'),
                 ),
                 _NavItem(
-                  title: '广播',
-                  icon: Icons.radio_rounded,
+                  title: '广播电台',
+                  icon: Icons.podcasts_rounded,
                   isSelected: currentRoute == 'radio',
                   onTap: () => player.navigateTo('radio'),
                 ),
@@ -147,18 +177,14 @@ class _SidebarState extends State<Sidebar> {
                   onTap: () => player.navigateTo('search'),
                 ),
 
-                const SizedBox(height: 16),
-                const Padding(
-                  padding: EdgeInsets.symmetric(horizontal: 12, vertical: 4),
-                  child: Text(
-                    '资料库',
-                    style: TextStyle(
-                      color: Colors.white38,
-                      fontSize: 11,
-                      fontWeight: FontWeight.w600,
-                      letterSpacing: 0.5,
-                    ),
-                  ),
+                const SizedBox(height: 18),
+                const _SectionLabel('我的资料库'),
+                _NavItem(
+                  title: '喜欢音乐',
+                  icon: Icons.favorite_rounded,
+                  isSelected: currentRoute == 'favorites',
+                  badgeCount: player.favorites.isNotEmpty ? player.favorites.length : null,
+                  onTap: () => player.navigateTo('favorites'),
                 ),
                 _NavItem(
                   title: '播放历史',
@@ -166,32 +192,30 @@ class _SidebarState extends State<Sidebar> {
                   isSelected: currentRoute == 'history',
                   onTap: () => player.navigateTo('history'),
                 ),
-                _NavItem(
-                  title: '喜欢音乐',
-                  icon: Icons.favorite_rounded,
-                  isSelected: currentRoute == 'favorites',
-                  onTap: () => player.navigateTo('favorites'),
-                ),
               ],
             ),
           ),
 
-          // Divider
-          Divider(
-            color: Colors.white.withValues(alpha: 0.08),
-            height: 1,
-            indent: 12,
-            endIndent: 12,
-          ),
-
-          // User Card & Theme Switcher
-          Padding(
-            padding: const EdgeInsets.fromLTRB(12, 10, 12, 12),
-            child: Column(
+          // Sleek Unified Footer (Profile + Theme Swatch in one refined bar)
+          Container(
+            margin: const EdgeInsets.fromLTRB(12, 8, 12, 16),
+            padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 8),
+            decoration: BoxDecoration(
+              color: Colors.white.withValues(alpha: 0.045),
+              borderRadius: BorderRadius.circular(14),
+              border: Border.all(color: AppColors.borderSubtle, width: 0.8),
+            ),
+            child: Row(
               children: [
-                _buildUserCard(),
-                const SizedBox(height: 8),
-                _ThemePickerButton(),
+                Expanded(child: _buildUserControl()),
+                const SizedBox(width: 6),
+                Container(
+                  width: 1,
+                  height: 20,
+                  color: Colors.white.withValues(alpha: 0.08),
+                ),
+                const SizedBox(width: 6),
+                const _ThemePaletteButton(),
               ],
             ),
           ),
@@ -200,155 +224,234 @@ class _SidebarState extends State<Sidebar> {
     );
   }
 
-  Widget _buildUserCard() {
+  Widget _buildUserControl() {
     if (_userProfile != null) {
-      return Container(
-        padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 8),
-        decoration: BoxDecoration(
-          color: Colors.white.withValues(alpha: 0.05),
-          borderRadius: BorderRadius.circular(10),
-          border: Border.all(color: Colors.white.withValues(alpha: 0.06)),
-        ),
-        child: Row(
-          children: [
-            ClipRRect(
-              borderRadius: BorderRadius.circular(16),
-              child: CachedNetworkImage(
-                imageUrl: _userProfile!.avatarUrl,
-                width: 32,
-                height: 32,
-                fit: BoxFit.cover,
-                errorWidget: (_, _, _) => const CircleAvatar(
-                  radius: 16,
-                  child: Icon(Icons.person, size: 16),
-                ),
+      return Row(
+        children: [
+          ClipOval(
+            child: CachedNetworkImage(
+              imageUrl: _userProfile!.avatarUrl,
+              width: 30,
+              height: 30,
+              fit: BoxFit.cover,
+              errorWidget: (_, _, _) => Container(
+                width: 30,
+                height: 30,
+                color: Colors.white12,
+                child: const Icon(Icons.person_rounded, size: 16, color: Colors.white70),
               ),
             ),
-            const SizedBox(width: 8),
-            Expanded(
+          ),
+          const SizedBox(width: 9),
+          Expanded(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                Text(
+                  _userProfile!.nickname,
+                  style: const TextStyle(
+                    color: AppColors.textPrimary,
+                    fontSize: 12.5,
+                    fontWeight: FontWeight.w600,
+                  ),
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                ),
+                const Text(
+                  '已登录',
+                  style: TextStyle(
+                    color: AppColors.textMuted,
+                    fontSize: 10,
+                  ),
+                ),
+              ],
+            ),
+          ),
+          Tooltip(
+            message: '退出登录',
+            child: InkWell(
+              onTap: () async {
+                await _core.logout();
+                if (mounted) setState(() => _userProfile = null);
+              },
+              borderRadius: BorderRadius.circular(6),
+              child: const Padding(
+                padding: EdgeInsets.all(4),
+                child: Icon(Icons.logout_rounded, size: 15, color: AppColors.textMuted),
+              ),
+            ),
+          ),
+        ],
+      );
+    }
+
+    return InkWell(
+      onTap: _showLoginDialog,
+      borderRadius: BorderRadius.circular(8),
+      child: Padding(
+        padding: const EdgeInsets.symmetric(vertical: 2, horizontal: 2),
+        child: Row(
+          children: [
+            Container(
+              width: 28,
+              height: 28,
+              decoration: BoxDecoration(
+                shape: BoxShape.circle,
+                color: Colors.white.withValues(alpha: 0.08),
+              ),
+              child: const Icon(Icons.person_outline_rounded, size: 16, color: Colors.white70),
+            ),
+            const SizedBox(width: 9),
+            const Expanded(
               child: Column(
                 crossAxisAlignment: CrossAxisAlignment.start,
+                mainAxisSize: MainAxisSize.min,
                 children: [
                   Text(
-                    _userProfile!.nickname,
-                    style: const TextStyle(
-                      color: Colors.white,
-                      fontSize: 12,
-                      fontWeight: FontWeight.w600,
-                    ),
-                    maxLines: 1,
-                    overflow: TextOverflow.ellipsis,
-                  ),
-                  const Text(
-                    '网易云音乐',
+                    '登录账号',
                     style: TextStyle(
-                      color: Colors.white38,
+                      color: AppColors.textPrimary,
+                      fontSize: 12.5,
+                      fontWeight: FontWeight.w500,
+                    ),
+                  ),
+                  Text(
+                    '同步网易云歌单',
+                    style: TextStyle(
+                      color: AppColors.textMuted,
                       fontSize: 10,
                     ),
                   ),
                 ],
               ),
             ),
-            IconButton(
-              icon: const Icon(Icons.logout_rounded, size: 16, color: Colors.white38),
-              onPressed: () async {
-                await _core.logout();
-                setState(() => _userProfile = null);
-              },
-              tooltip: '退出登录',
-              padding: EdgeInsets.zero,
-              constraints: const BoxConstraints(minWidth: 24, minHeight: 24),
-            ),
           ],
-        ),
-      );
-    }
-
-    return Material(
-      color: Colors.transparent,
-      child: InkWell(
-        onTap: _showLoginDialog,
-        borderRadius: BorderRadius.circular(10),
-        child: Container(
-          padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 8),
-          decoration: BoxDecoration(
-            color: Colors.white.withValues(alpha: 0.05),
-            borderRadius: BorderRadius.circular(10),
-            border: Border.all(color: Colors.white.withValues(alpha: 0.06)),
-          ),
-          child: const Row(
-            children: [
-              CircleAvatar(
-                radius: 14,
-                backgroundColor: Colors.white12,
-                child: Icon(Icons.person_rounded, size: 16, color: Colors.white70),
-              ),
-              SizedBox(width: 10),
-              Text(
-                '登录网易云',
-                style: TextStyle(
-                  color: Colors.white70,
-                  fontSize: 12,
-                  fontWeight: FontWeight.w500,
-                ),
-              ),
-            ],
-          ),
         ),
       ),
     );
   }
 }
 
-class _NavItem extends StatelessWidget {
+class _SectionLabel extends StatelessWidget {
+  final String text;
+  const _SectionLabel(this.text);
+
+  @override
+  Widget build(BuildContext context) {
+    return Padding(
+      padding: const EdgeInsets.fromLTRB(12, 6, 12, 6),
+      child: Text(
+        text,
+        style: const TextStyle(
+          color: AppColors.textSubtle,
+          fontSize: 11,
+          fontWeight: FontWeight.w600,
+          letterSpacing: 0.6,
+        ),
+      ),
+    );
+  }
+}
+
+class _NavItem extends StatefulWidget {
   final String title;
   final IconData icon;
   final bool isSelected;
+  final int? badgeCount;
   final VoidCallback onTap;
 
   const _NavItem({
     required this.title,
     required this.icon,
     required this.isSelected,
+    this.badgeCount,
     required this.onTap,
   });
+
+  @override
+  State<_NavItem> createState() => _NavItemState();
+}
+
+class _NavItemState extends State<_NavItem> {
+  bool _isHovering = false;
 
   @override
   Widget build(BuildContext context) {
     final theme = context.watch<ThemeProvider>();
 
     return Padding(
-      padding: const EdgeInsets.symmetric(vertical: 2),
-      child: Material(
-        color: Colors.transparent,
-        child: InkWell(
-          onTap: onTap,
-          borderRadius: BorderRadius.circular(8),
-          child: Container(
-            padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 9),
+      padding: const EdgeInsets.symmetric(vertical: 1.5),
+      child: MouseRegion(
+        cursor: SystemMouseCursors.click,
+        onEnter: (_) => setState(() => _isHovering = true),
+        onExit: (_) => setState(() => _isHovering = false),
+        child: GestureDetector(
+          onTap: widget.onTap,
+          child: AnimatedContainer(
+            duration: const Duration(milliseconds: 160),
+            curve: Curves.easeOut,
+            height: 38,
+            padding: const EdgeInsets.symmetric(horizontal: 10),
             decoration: BoxDecoration(
-              color: isSelected ? theme.primaryColor.withValues(alpha: 0.15) : Colors.transparent,
-              borderRadius: BorderRadius.circular(8),
-              border: isSelected
-                  ? Border.all(color: theme.primaryColor.withValues(alpha: 0.3), width: 0.8)
-                  : null,
+              color: widget.isSelected
+                  ? Colors.white.withValues(alpha: 0.09)
+                  : (_isHovering ? Colors.white.withValues(alpha: 0.045) : Colors.transparent),
+              borderRadius: BorderRadius.circular(10),
             ),
             child: Row(
               children: [
-                Icon(
-                  icon,
-                  size: 18,
-                  color: isSelected ? theme.primaryColor : Colors.white60,
-                ),
-                const SizedBox(width: 12),
-                Text(
-                  title,
-                  style: TextStyle(
-                    color: isSelected ? Colors.white : Colors.white70,
-                    fontSize: 13,
-                    fontWeight: isSelected ? FontWeight.w600 : FontWeight.w400,
+                // Subtle left luminous accent pill for selected state
+                AnimatedContainer(
+                  duration: const Duration(milliseconds: 180),
+                  width: 3,
+                  height: widget.isSelected ? 16 : 0,
+                  margin: const EdgeInsets.only(right: 9),
+                  decoration: BoxDecoration(
+                    color: theme.primaryColor,
+                    borderRadius: BorderRadius.circular(2),
+                    boxShadow: widget.isSelected
+                        ? [
+                            BoxShadow(
+                              color: theme.primaryColor.withValues(alpha: 0.6),
+                              blurRadius: 6,
+                            ),
+                          ]
+                        : null,
                   ),
                 ),
+                Icon(
+                  widget.icon,
+                  size: 18,
+                  color: widget.isSelected
+                      ? theme.primaryColor
+                      : (_isHovering ? Colors.white.withValues(alpha: 0.85) : Colors.white54),
+                ),
+                const SizedBox(width: 11),
+                Expanded(
+                  child: Text(
+                    widget.title,
+                    style: TextStyle(
+                      color: widget.isSelected
+                          ? AppColors.textPrimary
+                          : (_isHovering ? Colors.white.withValues(alpha: 0.9) : AppColors.textSecondary),
+                      fontSize: 13.5,
+                      fontWeight: widget.isSelected ? FontWeight.w600 : FontWeight.w400,
+                      letterSpacing: 0.1,
+                    ),
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                  ),
+                ),
+                if (widget.badgeCount != null)
+                  Text(
+                    '${widget.badgeCount}',
+                    style: const TextStyle(
+                      color: AppColors.textMuted,
+                      fontSize: 11,
+                      fontFeatures: [FontFeature.tabularFigures()],
+                    ),
+                  ),
               ],
             ),
           ),
@@ -358,79 +461,104 @@ class _NavItem extends StatelessWidget {
   }
 }
 
-class _ThemePickerButton extends StatelessWidget {
+class _ThemePaletteButton extends StatelessWidget {
+  const _ThemePaletteButton();
+
   @override
   Widget build(BuildContext context) {
     final themeProvider = context.watch<ThemeProvider>();
     final current = themeProvider.currentTheme;
 
     return PopupMenuButton<AppTheme>(
-      tooltip: '切换主题',
-      offset: const Offset(0, -220),
-      color: const Color(0xFF1E2028),
+      tooltip: '主题氛围 · ${current.label}',
+      offset: const Offset(0, -310),
+      color: AppColors.surfaceElevated,
+      elevation: 16,
       shape: RoundedRectangleBorder(
-        borderRadius: BorderRadius.circular(12),
-        side: BorderSide(color: Colors.white.withValues(alpha: 0.1)),
+        borderRadius: BorderRadius.circular(14),
+        side: const BorderSide(color: AppColors.borderLight, width: 0.8),
       ),
       onSelected: (theme) => themeProvider.setTheme(theme),
       itemBuilder: (ctx) => AppTheme.values.map((t) {
         final isSelected = t == current;
         return PopupMenuItem<AppTheme>(
           value: t,
+          height: 46,
           child: Row(
             children: [
               Container(
-                width: 14,
-                height: 14,
+                width: 18,
+                height: 18,
                 decoration: BoxDecoration(
-                  color: t.primaryColor,
+                  gradient: LinearGradient(
+                    colors: t.gradientColors,
+                    begin: Alignment.topLeft,
+                    end: Alignment.bottomRight,
+                  ),
                   shape: BoxShape.circle,
-                  border: Border.all(color: Colors.white24),
+                  boxShadow: [
+                    BoxShadow(
+                      color: t.primaryColor.withValues(alpha: 0.45),
+                      blurRadius: 6,
+                    ),
+                  ],
                 ),
               ),
-              const SizedBox(width: 10),
-              Text(
-                t.label,
-                style: TextStyle(
-                  color: isSelected ? t.primaryColor : Colors.white,
-                  fontWeight: isSelected ? FontWeight.bold : FontWeight.normal,
+              const SizedBox(width: 12),
+              Expanded(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  mainAxisAlignment: MainAxisAlignment.center,
+                  children: [
+                    Text(
+                      t.label,
+                      style: TextStyle(
+                        color: isSelected ? Colors.white : AppColors.textSecondary,
+                        fontSize: 13,
+                        fontWeight: isSelected ? FontWeight.w600 : FontWeight.w400,
+                      ),
+                    ),
+                    Text(
+                      t.englishName,
+                      style: const TextStyle(
+                        color: AppColors.textSubtle,
+                        fontSize: 10,
+                      ),
+                    ),
+                  ],
                 ),
               ),
-              const Spacer(),
               if (isSelected)
-                Icon(Icons.check, size: 16, color: t.primaryColor),
+                Icon(Icons.check_rounded, size: 16, color: t.primaryColor),
             ],
           ),
         );
       }).toList(),
       child: Container(
-        padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 7),
+        width: 30,
+        height: 30,
+        alignment: Alignment.center,
         decoration: BoxDecoration(
-          color: Colors.white.withValues(alpha: 0.05),
-          borderRadius: BorderRadius.circular(8),
-          border: Border.all(color: Colors.white.withValues(alpha: 0.06)),
+          color: Colors.white.withValues(alpha: 0.06),
+          borderRadius: BorderRadius.circular(9),
         ),
-        child: Row(
-          mainAxisAlignment: MainAxisAlignment.center,
-          children: [
-            Container(
-              width: 10,
-              height: 10,
-              decoration: BoxDecoration(
-                color: themeProvider.primaryColor,
-                shape: BoxShape.circle,
-              ),
+        child: Container(
+          width: 14,
+          height: 14,
+          decoration: BoxDecoration(
+            gradient: LinearGradient(
+              colors: themeProvider.gradientColors,
+              begin: Alignment.topLeft,
+              end: Alignment.bottomRight,
             ),
-            const SizedBox(width: 8),
-            Text(
-              current.label,
-              style: const TextStyle(
-                color: Colors.white70,
-                fontSize: 12,
-                fontWeight: FontWeight.w500,
+            shape: BoxShape.circle,
+            boxShadow: [
+              BoxShadow(
+                color: themeProvider.primaryColor.withValues(alpha: 0.5),
+                blurRadius: 6,
               ),
-            ),
-          ],
+            ],
+          ),
         ),
       ),
     );
@@ -449,7 +577,7 @@ class _QrLoginDialogState extends State<_QrLoginDialog> {
   final RustCoreService _core = RustCoreService();
   String? _qrImg;
   String? _unikey;
-  String _statusMessage = '正在生成二维码...';
+  String _statusMessage = '正在生成安全二维码...';
   bool _isChecking = false;
 
   @override
@@ -463,13 +591,14 @@ class _QrLoginDialogState extends State<_QrLoginDialog> {
       final key = await _core.getQrKey();
       _unikey = key;
       final url = await _core.createQrUrl(key);
+      if (!mounted) return;
       setState(() {
         _qrImg = url;
         _statusMessage = '请使用网易云音乐 App 扫码登录';
       });
       _startPolling();
     } catch (e) {
-      setState(() => _statusMessage = '二维码生成失败，请重试');
+      if (mounted) setState(() => _statusMessage = '二维码生成失败，请重试');
     }
   }
 
@@ -483,12 +612,12 @@ class _QrLoginDialogState extends State<_QrLoginDialog> {
         final res = await _core.checkQrStatus(_unikey!);
         final code = res['code'] as int? ?? 0;
         if (code == 800) {
-          setState(() => _statusMessage = '二维码已过期，请刷新');
+          setState(() => _statusMessage = '二维码已过期，请重新打开');
           break;
         } else if (code == 802) {
           setState(() => _statusMessage = '已扫码，请在手机上点击确认');
         } else if (code == 803) {
-          setState(() => _statusMessage = '登录成功，正在加载...');
+          setState(() => _statusMessage = '登录成功，正在同步资料...');
           final profile = await _core.getLoginStatus();
           if (profile != null) {
             widget.onSuccess(profile);
@@ -507,49 +636,95 @@ class _QrLoginDialogState extends State<_QrLoginDialog> {
 
   @override
   Widget build(BuildContext context) {
+    final theme = context.watch<ThemeProvider>();
     return Dialog(
-      backgroundColor: const Color(0xFF1E2028),
-      shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(16)),
-      child: Padding(
-        padding: const EdgeInsets.all(24),
-        child: Column(
-          mainAxisSize: MainAxisSize.min,
-          children: [
-            const Text(
-              '扫码登录网易云音乐',
-              style: TextStyle(color: Colors.white, fontSize: 16, fontWeight: FontWeight.bold),
+      backgroundColor: Colors.transparent,
+      child: ClipRRect(
+        borderRadius: BorderRadius.circular(22),
+        child: BackdropFilter(
+          filter: ImageFilter.blur(sigmaX: 28, sigmaY: 28),
+          child: Container(
+            width: 320,
+            padding: const EdgeInsets.all(28),
+            decoration: BoxDecoration(
+              color: AppColors.surfaceElevated.withValues(alpha: 0.92),
+              borderRadius: BorderRadius.circular(22),
+              border: Border.all(color: AppColors.borderLight, width: 0.8),
+              boxShadow: [
+                BoxShadow(
+                  color: Colors.black.withValues(alpha: 0.5),
+                  blurRadius: 40,
+                  offset: const Offset(0, 16),
+                ),
+              ],
             ),
-            const SizedBox(height: 20),
-            Container(
-              width: 180,
-              height: 180,
-              decoration: BoxDecoration(
-                color: Colors.white,
-                borderRadius: BorderRadius.circular(12),
-              ),
-              child: _qrImg != null
-                  ? ClipRRect(
-                      borderRadius: BorderRadius.circular(12),
-                      child: CachedNetworkImage(
-                        imageUrl: _qrImg!,
-                        fit: BoxFit.contain,
-                        placeholder: (_, _) => const Center(child: CircularProgressIndicator()),
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                const Text(
+                  '扫码登录网易云音乐',
+                  style: TextStyle(
+                    color: AppColors.textPrimary,
+                    fontSize: 17,
+                    fontWeight: FontWeight.w700,
+                  ),
+                ),
+                const SizedBox(height: 6),
+                const Text(
+                  '登录后同步你的每日推荐与喜欢歌单',
+                  style: TextStyle(color: AppColors.textMuted, fontSize: 12),
+                ),
+                const SizedBox(height: 22),
+                Container(
+                  width: 184,
+                  height: 184,
+                  padding: const EdgeInsets.all(10),
+                  decoration: BoxDecoration(
+                    color: Colors.white,
+                    borderRadius: BorderRadius.circular(16),
+                    boxShadow: [
+                      BoxShadow(
+                        color: theme.primaryColor.withValues(alpha: 0.18),
+                        blurRadius: 24,
                       ),
-                    )
-                  : const Center(child: CircularProgressIndicator()),
+                    ],
+                  ),
+                  child: _qrImg != null
+                      ? ClipRRect(
+                          borderRadius: BorderRadius.circular(8),
+                          child: CachedNetworkImage(
+                            imageUrl: _qrImg!,
+                            fit: BoxFit.contain,
+                            placeholder: (_, _) => const Center(
+                              child: CircularProgressIndicator(strokeWidth: 2),
+                            ),
+                          ),
+                        )
+                      : const Center(
+                          child: CircularProgressIndicator(strokeWidth: 2),
+                        ),
+                ),
+                const SizedBox(height: 18),
+                Text(
+                  _statusMessage,
+                  style: const TextStyle(
+                    color: AppColors.textSecondary,
+                    fontSize: 13,
+                  ),
+                  textAlign: TextAlign.center,
+                ),
+                const SizedBox(height: 16),
+                TextButton(
+                  onPressed: () => Navigator.of(context).pop(),
+                  style: TextButton.styleFrom(
+                    foregroundColor: AppColors.textMuted,
+                    padding: const EdgeInsets.symmetric(horizontal: 20, vertical: 8),
+                  ),
+                  child: const Text('取消'),
+                ),
+              ],
             ),
-            const SizedBox(height: 16),
-            Text(
-              _statusMessage,
-              style: const TextStyle(color: Colors.white70, fontSize: 13),
-              textAlign: TextAlign.center,
-            ),
-            const SizedBox(height: 16),
-            TextButton(
-              onPressed: () => Navigator.of(context).pop(),
-              child: const Text('取消', style: TextStyle(color: Colors.white54)),
-            ),
-          ],
+          ),
         ),
       ),
     );

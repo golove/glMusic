@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
 import 'package:cached_network_image/cached_network_image.dart';
 import 'package:shared_preferences/shared_preferences.dart';
+import '../models/app_theme.dart';
 import '../models/music.dart';
 import '../providers/player_provider.dart';
 import '../providers/theme_provider.dart';
@@ -10,7 +11,9 @@ import '../components/song_row.dart';
 import '../components/hover_play_card.dart';
 
 class SearchView extends StatefulWidget {
-  const SearchView({super.key});
+  final String? initialQuery;
+
+  const SearchView({super.key, this.initialQuery});
 
   @override
   State<SearchView> createState() => _SearchViewState();
@@ -28,13 +31,19 @@ class _SearchViewState extends State<SearchView> {
   List<Artist> _artistResults = [];
   bool _isSearching = false;
   bool _hasSearched = false;
-  int _selectedTab = 0; // 0: Songs, 1: Playlists, 2: Albums, 3: Artists
+  int _selectedTab = 0;
 
   @override
   void initState() {
     super.initState();
     _loadHotKeywords();
     _loadRecentKeywords();
+    if (widget.initialQuery != null && widget.initialQuery!.trim().isNotEmpty) {
+      _searchController.text = widget.initialQuery!.trim();
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        _performSearch(widget.initialQuery!.trim());
+      });
+    }
   }
 
   @override
@@ -47,9 +56,7 @@ class _SearchViewState extends State<SearchView> {
     try {
       final prefs = await SharedPreferences.getInstance();
       final list = prefs.getStringList('glmusic_recent_searches') ?? [];
-      if (mounted) {
-        setState(() => _recentKeywords = list);
-      }
+      if (mounted) setState(() => _recentKeywords = list);
     } catch (_) {}
   }
 
@@ -77,9 +84,7 @@ class _SearchViewState extends State<SearchView> {
 
   Future<void> _loadHotKeywords() async {
     final list = await _core.getHotSearch();
-    if (mounted) {
-      setState(() => _hotKeywords = list);
-    }
+    if (mounted) setState(() => _hotKeywords = list);
   }
 
   Future<void> _performSearch(String query) async {
@@ -95,10 +100,10 @@ class _SearchViewState extends State<SearchView> {
 
     try {
       final results = await Future.wait([
-        _core.search(trimmed, type: 1, limit: 30),    // Songs
-        _core.search(trimmed, type: 1000, limit: 20), // Playlists
-        _core.search(trimmed, type: 10, limit: 20),   // Albums
-        _core.search(trimmed, type: 100, limit: 20),  // Artists
+        _core.search(trimmed, type: 1, limit: 30),
+        _core.search(trimmed, type: 1000, limit: 20),
+        _core.search(trimmed, type: 10, limit: 20),
+        _core.search(trimmed, type: 100, limit: 20),
       ]);
 
       final rawSongs = (results[0]['songs'] ?? []) as List<dynamic>;
@@ -133,157 +138,157 @@ class _SearchViewState extends State<SearchView> {
     final player = context.watch<PlayerProvider>();
 
     return Padding(
-      padding: const EdgeInsets.fromLTRB(28, 20, 28, 90),
+      padding: const EdgeInsets.fromLTRB(32, 20, 32, 0),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          // Search Input Bar
+          // Large Spotlight Search Input
           Container(
-            height: 44,
+            height: 48,
             decoration: BoxDecoration(
-              color: Colors.white.withValues(alpha: 0.08),
-              borderRadius: BorderRadius.circular(22),
-              border: Border.all(color: Colors.white.withValues(alpha: 0.1)),
+              color: Colors.white.withValues(alpha: 0.06),
+              borderRadius: BorderRadius.circular(14),
+              border: Border.all(color: AppColors.borderLight, width: 0.8),
             ),
             child: Row(
               children: [
-                const SizedBox(width: 14),
-                const Icon(Icons.search_rounded, color: Colors.white54, size: 20),
-                const SizedBox(width: 10),
+                const SizedBox(width: 16),
+                Icon(Icons.search_rounded, color: theme.primaryColor, size: 20),
+                const SizedBox(width: 12),
                 Expanded(
                   child: TextField(
                     controller: _searchController,
-                    style: const TextStyle(color: Colors.white, fontSize: 14),
+                    autofocus: widget.initialQuery == null,
+                    style: const TextStyle(color: AppColors.textPrimary, fontSize: 14.5),
                     cursorColor: theme.primaryColor,
                     decoration: const InputDecoration(
-                      hintText: '搜索音乐、歌手、歌单、专辑...',
-                      hintStyle: TextStyle(color: Colors.white38, fontSize: 13),
+                      hintText: '搜索歌曲、歌手、专辑或歌单...',
+                      hintStyle: TextStyle(color: AppColors.textSubtle, fontSize: 14),
                       border: InputBorder.none,
                       isDense: true,
                     ),
-                    onChanged: (text) => setState(() {}),
+                    onChanged: (_) => setState(() {}),
                     onSubmitted: _performSearch,
                   ),
                 ),
                 if (_searchController.text.isNotEmpty)
                   IconButton(
-                    icon: const Icon(Icons.clear_rounded, color: Colors.white38, size: 18),
+                    icon: const Icon(Icons.close_rounded, color: AppColors.textMuted, size: 18),
                     onPressed: () {
                       _searchController.clear();
-                      setState(() {});
+                      setState(() => _hasSearched = false);
                     },
                     padding: EdgeInsets.zero,
-                    constraints: const BoxConstraints(minWidth: 32, minHeight: 32),
+                    constraints: const BoxConstraints(minWidth: 36, minHeight: 36),
                   ),
                 const SizedBox(width: 6),
               ],
             ),
           ),
 
-          const SizedBox(height: 18),
+          const SizedBox(height: 22),
 
-          // Recent & Hot Search Chips (if not searched yet)
-          if (!_hasSearched) ...[
-            if (_recentKeywords.isNotEmpty) ...[
-              Row(
+          // Recent & Hot Keywords before searching
+          if (!_hasSearched)
+            Expanded(
+              child: ListView(
+                padding: const EdgeInsets.only(bottom: 120),
                 children: [
-                  const Text(
-                    '最近搜索',
-                    style: TextStyle(color: Colors.white70, fontSize: 13, fontWeight: FontWeight.w600),
-                  ),
-                  const Spacer(),
-                  InkWell(
-                    onTap: _clearRecentKeywords,
-                    child: const Text('清空', style: TextStyle(color: Colors.white38, fontSize: 11)),
-                  ),
+                  if (_recentKeywords.isNotEmpty) ...[
+                    Row(
+                      children: [
+                        const Text(
+                          '最近搜索',
+                          style: TextStyle(
+                            color: AppColors.textPrimary,
+                            fontSize: 14,
+                            fontWeight: FontWeight.w600,
+                          ),
+                        ),
+                        const Spacer(),
+                        TextButton(
+                          onPressed: _clearRecentKeywords,
+                          style: TextButton.styleFrom(
+                            foregroundColor: AppColors.textMuted,
+                            padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
+                            minimumSize: Size.zero,
+                          ),
+                          child: const Text('清空', style: TextStyle(fontSize: 12)),
+                        ),
+                      ],
+                    ),
+                    const SizedBox(height: 12),
+                    Wrap(
+                      spacing: 10,
+                      runSpacing: 10,
+                      children: _recentKeywords.map((kw) {
+                        return _SearchChip(
+                          label: kw,
+                          icon: Icons.history_rounded,
+                          onTap: () {
+                            _searchController.text = kw;
+                            _performSearch(kw);
+                          },
+                        );
+                      }).toList(),
+                    ),
+                    const SizedBox(height: 28),
+                  ],
+
+                  if (_hotKeywords.isNotEmpty) ...[
+                    const Text(
+                      '大家都在搜',
+                      style: TextStyle(
+                        color: AppColors.textPrimary,
+                        fontSize: 14,
+                        fontWeight: FontWeight.w600,
+                      ),
+                    ),
+                    const SizedBox(height: 12),
+                    Wrap(
+                      spacing: 10,
+                      runSpacing: 10,
+                      children: _hotKeywords.asMap().entries.map((entry) {
+                        final isTop = entry.key < 3;
+                        return _SearchChip(
+                          label: entry.value,
+                          highlightColor: isTop ? theme.primaryColor : null,
+                          onTap: () {
+                            _searchController.text = entry.value;
+                            _performSearch(entry.value);
+                          },
+                        );
+                      }).toList(),
+                    ),
+                  ],
                 ],
               ),
-              const SizedBox(height: 10),
-              Wrap(
-                spacing: 8,
-                runSpacing: 8,
-                children: _recentKeywords.map((kw) {
-                  return InkWell(
-                    onTap: () {
-                      _searchController.text = kw;
-                      _performSearch(kw);
-                    },
-                    borderRadius: BorderRadius.circular(16),
-                    child: Container(
-                      padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 6),
-                      decoration: BoxDecoration(
-                        color: Colors.white.withValues(alpha: 0.05),
-                        borderRadius: BorderRadius.circular(16),
-                        border: Border.all(color: Colors.white.withValues(alpha: 0.08)),
-                      ),
-                      child: Row(
-                        mainAxisSize: MainAxisSize.min,
-                        children: [
-                          const Icon(Icons.history_rounded, size: 13, color: Colors.white38),
-                          const SizedBox(width: 5),
-                          Text(kw, style: const TextStyle(color: Colors.white70, fontSize: 12)),
-                        ],
-                      ),
-                    ),
-                  );
-                }).toList(),
-              ),
-              const SizedBox(height: 24),
-            ],
-
-            if (_hotKeywords.isNotEmpty) ...[
-              const Text(
-                '热门搜索',
-                style: TextStyle(color: Colors.white70, fontSize: 13, fontWeight: FontWeight.w600),
-              ),
-              const SizedBox(height: 10),
-              Wrap(
-                spacing: 8,
-                runSpacing: 8,
-                children: _hotKeywords.map((kw) {
-                  return InkWell(
-                    onTap: () {
-                      _searchController.text = kw;
-                      _performSearch(kw);
-                    },
-                    borderRadius: BorderRadius.circular(16),
-                    child: Container(
-                      padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 6),
-                      decoration: BoxDecoration(
-                        color: Colors.white.withValues(alpha: 0.05),
-                        borderRadius: BorderRadius.circular(16),
-                        border: Border.all(color: Colors.white.withValues(alpha: 0.08)),
-                      ),
-                      child: Text(
-                        kw,
-                        style: const TextStyle(color: Colors.white70, fontSize: 12),
-                      ),
-                    ),
-                  );
-                }).toList(),
-              ),
-            ],
-          ],
+            ),
 
           // Search Results
           if (_hasSearched) ...[
-            // Tabs: 单曲 / 歌单 / 专辑 / 歌手
+            // Sleek Segmented Tab Row
             Row(
               children: [
-                _buildTabButton('单曲 (${_songResults.length})', 0, theme),
-                const SizedBox(width: 10),
-                _buildTabButton('歌单 (${_playlistResults.length})', 1, theme),
-                const SizedBox(width: 10),
-                _buildTabButton('专辑 (${_albumResults.length})', 2, theme),
-                const SizedBox(width: 10),
-                _buildTabButton('歌手 (${_artistResults.length})', 3, theme),
+                _buildTabButton('单曲', _songResults.length, 0, theme),
+                const SizedBox(width: 8),
+                _buildTabButton('歌单', _playlistResults.length, 1, theme),
+                const SizedBox(width: 8),
+                _buildTabButton('专辑', _albumResults.length, 2, theme),
+                const SizedBox(width: 8),
+                _buildTabButton('歌手', _artistResults.length, 3, theme),
               ],
             ),
-            const SizedBox(height: 14),
+            const SizedBox(height: 16),
 
             Expanded(
               child: _isSearching
-                  ? const Center(child: CircularProgressIndicator())
+                  ? Center(
+                      child: CircularProgressIndicator(
+                        strokeWidth: 2.2,
+                        valueColor: AlwaysStoppedAnimation<Color>(theme.primaryColor),
+                      ),
+                    )
                   : _buildSelectedTabContent(player),
             ),
           ],
@@ -292,24 +297,42 @@ class _SearchViewState extends State<SearchView> {
     );
   }
 
-  Widget _buildTabButton(String label, int index, ThemeProvider theme) {
+  Widget _buildTabButton(String label, int count, int index, ThemeProvider theme) {
     final isSelected = _selectedTab == index;
-    return InkWell(
-      onTap: () => setState(() => _selectedTab = index),
-      borderRadius: BorderRadius.circular(16),
-      child: Container(
-        padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 6),
-        decoration: BoxDecoration(
-          color: isSelected ? theme.primaryColor.withValues(alpha: 0.2) : Colors.transparent,
-          borderRadius: BorderRadius.circular(16),
-          border: isSelected ? Border.all(color: theme.primaryColor) : null,
-        ),
-        child: Text(
-          label,
-          style: TextStyle(
-            color: isSelected ? theme.primaryColor : Colors.white60,
-            fontSize: 12,
-            fontWeight: isSelected ? FontWeight.bold : FontWeight.normal,
+    return MouseRegion(
+      cursor: SystemMouseCursors.click,
+      child: GestureDetector(
+        onTap: () => setState(() => _selectedTab = index),
+        child: AnimatedContainer(
+          duration: const Duration(milliseconds: 160),
+          padding: const EdgeInsets.symmetric(horizontal: 15, vertical: 7),
+          decoration: BoxDecoration(
+            color: isSelected
+                ? theme.primaryColor
+                : Colors.white.withValues(alpha: 0.055),
+            borderRadius: BorderRadius.circular(18),
+          ),
+          child: Row(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              Text(
+                label,
+                style: TextStyle(
+                  color: isSelected ? Colors.white : AppColors.textSecondary,
+                  fontSize: 12.5,
+                  fontWeight: isSelected ? FontWeight.w600 : FontWeight.w400,
+                ),
+              ),
+              const SizedBox(width: 5),
+              Text(
+                '$count',
+                style: TextStyle(
+                  color: isSelected ? Colors.white70 : AppColors.textSubtle,
+                  fontSize: 11,
+                  fontFeatures: const [FontFeature.tabularFigures()],
+                ),
+              ),
+            ],
           ),
         ),
       ),
@@ -333,16 +356,18 @@ class _SearchViewState extends State<SearchView> {
 
   Widget _buildSongResults() {
     if (_songResults.isEmpty) {
-      return const Center(child: Text('无搜索结果', style: TextStyle(color: Colors.white38)));
+      return const Center(
+        child: Text('未找到匹配歌曲', style: TextStyle(color: AppColors.textMuted)),
+      );
     }
 
     return ListView.builder(
+      padding: const EdgeInsets.only(bottom: 120),
       itemCount: _songResults.length,
       itemBuilder: (ctx, index) {
-        final song = _songResults[index];
         return SongRow(
           index: index,
-          song: song,
+          song: _songResults[index],
           queue: _songResults,
           showAlbum: true,
           showCover: true,
@@ -353,19 +378,22 @@ class _SearchViewState extends State<SearchView> {
 
   Widget _buildPlaylistResults(PlayerProvider player) {
     if (_playlistResults.isEmpty) {
-      return const Center(child: Text('无搜索结果', style: TextStyle(color: Colors.white38)));
+      return const Center(
+        child: Text('未找到匹配歌单', style: TextStyle(color: AppColors.textMuted)),
+      );
     }
 
     return LayoutBuilder(
       builder: (context, constraints) {
-        final crossAxisCount = (constraints.maxWidth / 160).floor().clamp(4, 7);
+        final crossAxisCount = (constraints.maxWidth / 172).floor().clamp(4, 6);
 
         return GridView.builder(
+          padding: const EdgeInsets.only(bottom: 120),
           gridDelegate: SliverGridDelegateWithFixedCrossAxisCount(
             crossAxisCount: crossAxisCount,
-            crossAxisSpacing: 16,
-            mainAxisSpacing: 16,
-            childAspectRatio: 0.78,
+            crossAxisSpacing: 20,
+            mainAxisSpacing: 24,
+            childAspectRatio: 0.76,
           ),
           itemCount: _playlistResults.length,
           itemBuilder: (ctx, index) {
@@ -392,19 +420,22 @@ class _SearchViewState extends State<SearchView> {
 
   Widget _buildAlbumResults(PlayerProvider player) {
     if (_albumResults.isEmpty) {
-      return const Center(child: Text('无搜索结果', style: TextStyle(color: Colors.white38)));
+      return const Center(
+        child: Text('未找到匹配专辑', style: TextStyle(color: AppColors.textMuted)),
+      );
     }
 
     return LayoutBuilder(
       builder: (context, constraints) {
-        final crossAxisCount = (constraints.maxWidth / 160).floor().clamp(4, 7);
+        final crossAxisCount = (constraints.maxWidth / 172).floor().clamp(4, 6);
 
         return GridView.builder(
+          padding: const EdgeInsets.only(bottom: 120),
           gridDelegate: SliverGridDelegateWithFixedCrossAxisCount(
             crossAxisCount: crossAxisCount,
-            crossAxisSpacing: 16,
-            mainAxisSpacing: 16,
-            childAspectRatio: 0.78,
+            crossAxisSpacing: 20,
+            mainAxisSpacing: 24,
+            childAspectRatio: 0.76,
           ),
           itemCount: _albumResults.length,
           itemBuilder: (ctx, index) {
@@ -431,18 +462,21 @@ class _SearchViewState extends State<SearchView> {
 
   Widget _buildArtistResults(PlayerProvider player) {
     if (_artistResults.isEmpty) {
-      return const Center(child: Text('无搜索结果', style: TextStyle(color: Colors.white38)));
+      return const Center(
+        child: Text('未找到匹配歌手', style: TextStyle(color: AppColors.textMuted)),
+      );
     }
 
     return LayoutBuilder(
       builder: (context, constraints) {
-        final crossAxisCount = (constraints.maxWidth / 150).floor().clamp(4, 7);
+        final crossAxisCount = (constraints.maxWidth / 160).floor().clamp(4, 6);
 
         return GridView.builder(
+          padding: const EdgeInsets.only(bottom: 120),
           gridDelegate: SliverGridDelegateWithFixedCrossAxisCount(
             crossAxisCount: crossAxisCount,
-            crossAxisSpacing: 16,
-            mainAxisSpacing: 18,
+            crossAxisSpacing: 20,
+            mainAxisSpacing: 22,
             childAspectRatio: 0.82,
           ),
           itemCount: _artistResults.length,
@@ -450,33 +484,118 @@ class _SearchViewState extends State<SearchView> {
             final artist = _artistResults[index];
             return InkWell(
               onTap: () => player.navigateTo('artistDetail', id: artist.id, meta: artist),
-              borderRadius: BorderRadius.circular(12),
-              child: Column(
-                children: [
-                  Expanded(
-                    child: ClipOval(
-                      child: artist.picUrl.isNotEmpty
-                          ? CachedNetworkImage(
-                              imageUrl: artist.picUrl,
-                              fit: BoxFit.cover,
-                              errorWidget: (_, _, _) => Container(color: Colors.white12),
-                            )
-                          : Container(color: Colors.white12),
+              borderRadius: BorderRadius.circular(16),
+              child: Padding(
+                padding: const EdgeInsets.all(8),
+                child: Column(
+                  children: [
+                    Expanded(
+                      child: Container(
+                        decoration: BoxDecoration(
+                          shape: BoxShape.circle,
+                          boxShadow: [
+                            BoxShadow(
+                              color: Colors.black.withValues(alpha: 0.35),
+                              blurRadius: 16,
+                              offset: const Offset(0, 6),
+                            ),
+                          ],
+                        ),
+                        child: ClipOval(
+                          child: artist.picUrl.isNotEmpty
+                              ? CachedNetworkImage(
+                                  imageUrl: artist.picUrl,
+                                  fit: BoxFit.cover,
+                                  errorWidget: (_, _, _) => Container(color: AppColors.surfaceElevated),
+                                )
+                              : Container(color: AppColors.surfaceElevated),
+                        ),
+                      ),
                     ),
-                  ),
-                  const SizedBox(height: 8),
-                  Text(
-                    artist.name,
-                    maxLines: 1,
-                    overflow: TextOverflow.ellipsis,
-                    style: const TextStyle(color: Colors.white, fontSize: 13, fontWeight: FontWeight.w600),
-                  ),
-                ],
+                    const SizedBox(height: 10),
+                    Text(
+                      artist.name,
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                      style: const TextStyle(
+                        color: AppColors.textPrimary,
+                        fontSize: 13.5,
+                        fontWeight: FontWeight.w600,
+                      ),
+                    ),
+                  ],
+                ),
               ),
             );
           },
         );
       },
+    );
+  }
+}
+
+class _SearchChip extends StatefulWidget {
+  final String label;
+  final IconData? icon;
+  final Color? highlightColor;
+  final VoidCallback onTap;
+
+  const _SearchChip({
+    required this.label,
+    this.icon,
+    this.highlightColor,
+    required this.onTap,
+  });
+
+  @override
+  State<_SearchChip> createState() => _SearchChipState();
+}
+
+class _SearchChipState extends State<_SearchChip> {
+  bool _hover = false;
+
+  @override
+  Widget build(BuildContext context) {
+    return MouseRegion(
+      cursor: SystemMouseCursors.click,
+      onEnter: (_) => setState(() => _hover = true),
+      onExit: (_) => setState(() => _hover = false),
+      child: GestureDetector(
+        onTap: widget.onTap,
+        child: AnimatedContainer(
+          duration: const Duration(milliseconds: 140),
+          padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 7),
+          decoration: BoxDecoration(
+            color: _hover
+                ? Colors.white.withValues(alpha: 0.11)
+                : Colors.white.withValues(alpha: 0.055),
+            borderRadius: BorderRadius.circular(18),
+            border: Border.all(
+              color: Colors.white.withValues(alpha: _hover ? 0.14 : 0.07),
+              width: 0.7,
+            ),
+          ),
+          child: Row(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              if (widget.icon != null) ...[
+                Icon(widget.icon, size: 13.5, color: AppColors.textMuted),
+                const SizedBox(width: 6),
+              ] else if (widget.highlightColor != null) ...[
+                Icon(Icons.local_fire_department_rounded, size: 14, color: widget.highlightColor),
+                const SizedBox(width: 5),
+              ],
+              Text(
+                widget.label,
+                style: TextStyle(
+                  color: _hover ? Colors.white : AppColors.textSecondary,
+                  fontSize: 12.5,
+                ),
+              ),
+            ],
+          ),
+        ),
+      ),
     );
   }
 }

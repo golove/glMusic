@@ -1,7 +1,9 @@
 import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
+import '../models/app_theme.dart';
 import '../models/music.dart';
 import '../providers/player_provider.dart';
+import '../providers/theme_provider.dart';
 import '../services/rust_core_service.dart';
 import '../components/hover_play_card.dart';
 
@@ -41,41 +43,61 @@ class _BrowseViewState extends State<BrowseView> {
   @override
   Widget build(BuildContext context) {
     final player = context.read<PlayerProvider>();
+    final theme = context.watch<ThemeProvider>();
 
     if (_isLoading) {
-      return const Center(child: CircularProgressIndicator());
+      return Center(
+        child: CircularProgressIndicator(
+          strokeWidth: 2.2,
+          valueColor: AlwaysStoppedAnimation<Color>(theme.primaryColor),
+        ),
+      );
     }
 
     final officialCharts = _toplists.take(4).toList();
     final globalCharts = _toplists.skip(4).toList();
 
     return ListView(
-      padding: const EdgeInsets.fromLTRB(28, 20, 28, 90),
+      padding: const EdgeInsets.fromLTRB(32, 20, 32, 120),
       children: [
         const Text(
-          '官方榜单',
+          '排行榜',
           style: TextStyle(
-            color: Colors.white,
-            fontSize: 20,
-            fontWeight: FontWeight.bold,
-            letterSpacing: 0.3,
+            color: AppColors.textPrimary,
+            fontSize: 28,
+            fontWeight: FontWeight.w700,
+            letterSpacing: -0.5,
+          ),
+        ),
+        const SizedBox(height: 4),
+        const Text(
+          '实时追踪全网最热音乐趋势',
+          style: TextStyle(color: AppColors.textMuted, fontSize: 13),
+        ),
+        const SizedBox(height: 24),
+
+        const Text(
+          '官方权威榜',
+          style: TextStyle(
+            color: AppColors.textPrimary,
+            fontSize: 18,
+            fontWeight: FontWeight.w700,
           ),
         ),
         const SizedBox(height: 16),
 
-        // Official charts (Top 4)
         LayoutBuilder(
           builder: (context, constraints) {
-            final crossAxisCount = constraints.maxWidth > 800 ? 4 : 2;
+            final crossAxisCount = constraints.maxWidth > 760 ? 4 : 2;
 
             return GridView.builder(
               shrinkWrap: true,
               physics: const NeverScrollableScrollPhysics(),
               gridDelegate: SliverGridDelegateWithFixedCrossAxisCount(
                 crossAxisCount: crossAxisCount,
-                crossAxisSpacing: 16,
-                mainAxisSpacing: 16,
-                childAspectRatio: 0.85,
+                crossAxisSpacing: 20,
+                mainAxisSpacing: 22,
+                childAspectRatio: 0.78,
               ),
               itemCount: officialCharts.length,
               itemBuilder: (ctx, index) {
@@ -99,32 +121,30 @@ class _BrowseViewState extends State<BrowseView> {
           },
         ),
 
-        const SizedBox(height: 32),
+        const SizedBox(height: 36),
 
         const Text(
-          '全球榜单',
+          '全球媒体榜',
           style: TextStyle(
-            color: Colors.white,
-            fontSize: 20,
-            fontWeight: FontWeight.bold,
-            letterSpacing: 0.3,
+            color: AppColors.textPrimary,
+            fontSize: 18,
+            fontWeight: FontWeight.w700,
           ),
         ),
         const SizedBox(height: 16),
 
-        // Global charts grid
         LayoutBuilder(
           builder: (context, constraints) {
-            final crossAxisCount = (constraints.maxWidth / 150).floor().clamp(4, 7);
+            final crossAxisCount = (constraints.maxWidth / 172).floor().clamp(4, 6);
 
             return GridView.builder(
               shrinkWrap: true,
               physics: const NeverScrollableScrollPhysics(),
               gridDelegate: SliverGridDelegateWithFixedCrossAxisCount(
                 crossAxisCount: crossAxisCount,
-                crossAxisSpacing: 16,
-                mainAxisSpacing: 16,
-                childAspectRatio: 0.78,
+                crossAxisSpacing: 20,
+                mainAxisSpacing: 24,
+                childAspectRatio: 0.76,
               ),
               itemCount: globalCharts.length,
               itemBuilder: (ctx, index) {

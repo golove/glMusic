@@ -2,14 +2,50 @@ import 'dart:io';
 import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
 import 'package:window_manager/window_manager.dart';
+import '../models/app_theme.dart';
 import '../providers/player_provider.dart';
+import '../providers/theme_provider.dart';
 
-class TitleBar extends StatelessWidget {
+class TitleBar extends StatefulWidget {
   const TitleBar({super.key});
+
+  @override
+  State<TitleBar> createState() => _TitleBarState();
+}
+
+class _TitleBarState extends State<TitleBar> {
+  final TextEditingController _quickSearchCtrl = TextEditingController();
+  final FocusNode _searchFocus = FocusNode();
+  bool _isSearchFocused = false;
+
+  @override
+  void initState() {
+    super.initState();
+    _searchFocus.addListener(() {
+      if (mounted) {
+        setState(() => _isSearchFocused = _searchFocus.hasFocus);
+      }
+    });
+  }
+
+  @override
+  void dispose() {
+    _quickSearchCtrl.dispose();
+    _searchFocus.dispose();
+    super.dispose();
+  }
+
+  void _submitQuickSearch(String query) {
+    final trimmed = query.trim();
+    if (trimmed.isEmpty) return;
+    context.read<PlayerProvider>().navigateTo('search', meta: trimmed);
+    _searchFocus.unfocus();
+  }
 
   @override
   Widget build(BuildContext context) {
     final player = context.watch<PlayerProvider>();
+    final theme = context.watch<ThemeProvider>();
 
     return GestureDetector(
       behavior: HitTestBehavior.translucent,
@@ -22,23 +58,20 @@ class TitleBar extends StatelessWidget {
         }
       },
       child: Container(
-        height: 48,
-        padding: const EdgeInsets.symmetric(horizontal: 16),
+        height: 56,
+        padding: const EdgeInsets.symmetric(horizontal: 24),
         decoration: BoxDecoration(
-          color: Colors.black.withValues(alpha: 0.15),
+          color: Colors.transparent,
           border: Border(
             bottom: BorderSide(
-              color: Colors.white.withValues(alpha: 0.05),
-              width: 0.5,
+              color: Colors.white.withValues(alpha: 0.04),
+              width: 0.6,
             ),
           ),
         ),
         child: Row(
           children: [
-            // On macOS, leave space for traffic lights if frameless
-            if (Platform.isMacOS) const SizedBox(width: 72),
-
-            // Back / Forward Navigation buttons
+            // Back / Forward Navigation Pills
             Row(
               children: [
                 _NavButton(
@@ -46,7 +79,7 @@ class TitleBar extends StatelessWidget {
                   enabled: player.canGoBack,
                   onTap: player.navigateBack,
                 ),
-                const SizedBox(width: 4),
+                const SizedBox(width: 6),
                 _NavButton(
                   icon: Icons.chevron_right_rounded,
                   enabled: player.canGoForward,
@@ -57,25 +90,103 @@ class TitleBar extends StatelessWidget {
 
             const SizedBox(width: 16),
 
-            // Current Route Breadcrumb / Search bar shortcut
-            Expanded(
+            // Current Route Breadcrumb
+            Text(
+              _resolveRouteTitle(player.currentNav.route),
+              style: const TextStyle(
+                color: AppColors.textMuted,
+                fontSize: 13,
+                fontWeight: FontWeight.w500,
+                letterSpacing: 0.1,
+              ),
+            ),
+
+            const Spacer(),
+
+            // Sleek Global Quick Search Input
+            AnimatedContainer(
+              duration: const Duration(milliseconds: 200),
+              curve: Curves.easeOutCubic,
+              width: _isSearchFocused ? 290 : 230,
+              height: 34,
+              decoration: BoxDecoration(
+                color: _isSearchFocused
+                    ? Colors.white.withValues(alpha: 0.10)
+                    : Colors.white.withValues(alpha: 0.055),
+                borderRadius: BorderRadius.circular(17),
+                border: Border.all(
+                  color: _isSearchFocused
+                      ? theme.primaryColor.withValues(alpha: 0.55)
+                      : Colors.white.withValues(alpha: 0.07),
+                  width: 0.9,
+                ),
+              ),
               child: Row(
                 children: [
-                  Text(
-                    _resolveRouteTitle(player.currentNav.route),
-                    style: const TextStyle(
-                      color: Colors.white70,
-                      fontSize: 13,
-                      fontWeight: FontWeight.w600,
-                      letterSpacing: 0.2,
+                  const SizedBox(width: 12),
+                  Icon(
+                    Icons.search_rounded,
+                    size: 16,
+                    color: _isSearchFocused ? theme.primaryColor : AppColors.textMuted,
+                  ),
+                  const SizedBox(width: 8),
+                  Expanded(
+                    child: TextField(
+                      controller: _quickSearchCtrl,
+                      focusNode: _searchFocus,
+                      style: const TextStyle(
+                        color: AppColors.textPrimary,
+                        fontSize: 12.5,
+                      ),
+                      cursorColor: theme.primaryColor,
+                      decoration: const InputDecoration(
+                        hintText: '搜索音乐、歌手、专辑...',
+                        hintStyle: TextStyle(
+                          color: AppColors.textSubtle,
+                          fontSize: 12.5,
+                        ),
+                        border: InputBorder.none,
+                        isDense: true,
+                        contentPadding: EdgeInsets.symmetric(vertical: 8),
+                      ),
+                      onSubmitted: _submitQuickSearch,
                     ),
                   ),
+                  if (!_isSearchFocused && _quickSearchCtrl.text.isEmpty)
+                    Container(
+                      margin: const EdgeInsets.only(right: 8),
+                      padding: const EdgeInsets.symmetric(horizontal: 5, vertical: 2),
+                      decoration: BoxDecoration(
+                        color: Colors.white.withValues(alpha: 0.06),
+                        borderRadius: BorderRadius.circular(5),
+                      ),
+                      child: Text(
+                        Platform.isMacOS ? '⌘K' : 'Ctrl K',
+                        style: const TextStyle(
+                          color: AppColors.textSubtle,
+                          fontSize: 9.5,
+                          fontWeight: FontWeight.w600,
+                        ),
+                      ),
+                    )
+                  else if (_quickSearchCtrl.text.isNotEmpty)
+                    GestureDetector(
+                      onTap: () {
+                        _quickSearchCtrl.clear();
+                        setState(() {});
+                      },
+                      child: const Padding(
+                        padding: EdgeInsets.symmetric(horizontal: 8),
+                        child: Icon(Icons.close_rounded, size: 14, color: AppColors.textMuted),
+                      ),
+                    ),
                 ],
               ),
             ),
 
-            // On Windows / Linux: Window controls (Minimize, Maximize, Close)
+            // Windows / Linux Window Controls
             if (Platform.isWindows || Platform.isLinux) ...[
+              const SizedBox(width: 14),
               _WindowControlButton(
                 icon: Icons.minimize_rounded,
                 onTap: () => windowManager.minimize(),
@@ -111,9 +222,9 @@ class TitleBar extends StatelessWidget {
       case 'playlistSquare':
         return '歌单广场';
       case 'browse':
-        return '浏览';
+        return '排行榜';
       case 'radio':
-        return '广播';
+        return '广播电台';
       case 'search':
         return '搜索';
       case 'history':
@@ -121,18 +232,18 @@ class TitleBar extends StatelessWidget {
       case 'favorites':
         return '喜欢音乐';
       case 'playlistDetail':
-        return '歌单详情';
+        return '歌单';
       case 'albumDetail':
-        return '专辑详情';
+        return '专辑';
       case 'artistDetail':
-        return '艺人详情';
+        return '艺人';
       default:
         return 'glMusic';
     }
   }
 }
 
-class _NavButton extends StatelessWidget {
+class _NavButton extends StatefulWidget {
   final IconData icon;
   final bool enabled;
   final VoidCallback onTap;
@@ -144,24 +255,39 @@ class _NavButton extends StatelessWidget {
   });
 
   @override
+  State<_NavButton> createState() => _NavButtonState();
+}
+
+class _NavButtonState extends State<_NavButton> {
+  bool _hover = false;
+
+  @override
   Widget build(BuildContext context) {
-    return Material(
-      color: Colors.transparent,
-      child: InkWell(
-        borderRadius: BorderRadius.circular(6),
-        onTap: enabled ? onTap : null,
-        child: Container(
+    return MouseRegion(
+      cursor: widget.enabled ? SystemMouseCursors.click : SystemMouseCursors.basic,
+      onEnter: (_) => setState(() => _hover = true),
+      onExit: (_) => setState(() => _hover = false),
+      child: GestureDetector(
+        onTap: widget.enabled ? widget.onTap : null,
+        child: AnimatedContainer(
+          duration: const Duration(milliseconds: 140),
           width: 28,
           height: 28,
           alignment: Alignment.center,
           decoration: BoxDecoration(
-            color: enabled ? Colors.white.withValues(alpha: 0.06) : Colors.transparent,
-            borderRadius: BorderRadius.circular(6),
+            color: widget.enabled
+                ? (_hover
+                    ? Colors.white.withValues(alpha: 0.12)
+                    : Colors.white.withValues(alpha: 0.055))
+                : Colors.white.withValues(alpha: 0.02),
+            shape: BoxShape.circle,
           ),
           child: Icon(
-            icon,
-            size: 20,
-            color: enabled ? Colors.white.withValues(alpha: 0.85) : Colors.white.withValues(alpha: 0.2),
+            widget.icon,
+            size: 18,
+            color: widget.enabled
+                ? Colors.white.withValues(alpha: 0.88)
+                : Colors.white.withValues(alpha: 0.2),
           ),
         ),
       ),
@@ -198,11 +324,15 @@ class _WindowControlButtonState extends State<_WindowControlButton> {
       onExit: (_) => setState(() => _isHovering = false),
       child: GestureDetector(
         onTap: widget.onTap,
-        child: Container(
-          width: 38,
-          height: 32,
+        child: AnimatedContainer(
+          duration: const Duration(milliseconds: 120),
+          width: 34,
+          height: 30,
           alignment: Alignment.center,
-          color: _isHovering ? hoverBg : Colors.transparent,
+          decoration: BoxDecoration(
+            color: _isHovering ? hoverBg : Colors.transparent,
+            borderRadius: BorderRadius.circular(7),
+          ),
           child: Icon(
             widget.icon,
             size: 14,

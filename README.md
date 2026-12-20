@@ -18,8 +18,25 @@
 </p>
 
 <p align="center">
-  <img src="docs/glmusic_screenshot.jpg" alt="glMusic-flutter Desktop Preview" width="880" />
+
+  
+
+
 </p>
+
+## ![alt text](camera.macro.png) 程序截图
+
+<table>
+  <tr>
+    <td>  <img width="500" alt="Screenshot 2026-12-20 at 21 13 59" src="https://github.com/user-attachments/assets/26398143-7452-4a60-89ef-11b4f3a45813" /></td>
+    <td><img width="500"  alt="Screenshot 2026-12-20 at 21 14 43" src="https://github.com/user-attachments/assets/c8040249-2dd8-4e89-8321-25cdca180b15" /></td>
+  </tr>
+  <tr>
+    <td>  <img width="500"  alt="Screenshot 2026-12-20 at 21 15 14" src="https://github.com/user-attachments/assets/ecc6c8c8-4bf0-4919-9bfa-8d9485951713" /></td>
+    <td>  <img width="500"  alt="Screenshot 2026-12-20 at 21 14 35" src="https://github.com/user-attachments/assets/180f02d8-4234-4ae1-9d9d-8e6449f0b7a8" /></td>
+  </tr>
+ 
+</table>
 
 ---
 

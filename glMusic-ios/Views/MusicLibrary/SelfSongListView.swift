@@ -12,6 +12,12 @@ struct SelfSongListView: View {
     var pageInsets: EdgeInsets = EdgeInsets(top: 158, leading: 0, bottom: 112, trailing: 0)
 
     @Environment(\.modelContext) private var modelContext
+    @Environment(NCMService.self) private var ncmService
+
+    @State private var createdPlaylists: [NCMPlaylist] = []
+    @State private var subscribedPlaylists: [NCMPlaylist] = []
+    @State private var isLoadingSubscribed = false
+    @State private var subscribedLoadFailed = false
 
     @Query(sort: \CustomPlaylist.updatedAt, order: .reverse) private var customPlaylists: [CustomPlaylist]
     @Query(sort: \SavedOnlinePlaylist.savedAt, order: .reverse) private var savedOnlinePlaylists: [SavedOnlinePlaylist]
@@ -37,9 +43,8 @@ struct SelfSongListView: View {
                 LazyVStack(alignment: .leading, spacing: 22) {
                     customPlaylistsSection
 
-                    if !savedOnlinePlaylists.isEmpty {
-                        savedOnlineSection
-                    }
+                    savedOnlineSection
+
                 }
                 .padding(.vertical, 12)
 
@@ -73,6 +78,10 @@ struct SelfSongListView: View {
         }
         .task {
             LibraryDefaults.ensureFavoritesPlaylist(in: modelContext)
+            await loadSubscribedPlaylists()
+        }
+        .refreshable {
+            await loadSubscribedPlaylists()
         }
     }
 
@@ -82,7 +91,7 @@ struct SelfSongListView: View {
         VStack(alignment: .leading, spacing: 12) {
             SectionHeaderView(
                 title: "自建歌单",
-                subtitle: "共 \(orderedCustomPlaylists.count) 个歌单",
+                subtitle: "共 \(orderedCustomPlaylists.count + createdPlaylists.count) 个歌单",
                 actionTitle: "新建歌单",
                 actionIcon: "plus"
             ) {
@@ -118,18 +127,95 @@ struct SelfSongListView: View {
                         }
                     }
                 }
+
+                ForEach(createdPlaylists) { playlist in
+                    remotePlaylistRow(playlist)
+                }
             }
             .padding(.horizontal, 16)
+        }
+    }
+
+    @ViewBuilder
+    private func remotePlaylistRow(_ playlist: NCMPlaylist) -> some View {
+                NavigationLink {
+                    PlaylistDetailView(
+                        playlistId: playlist.id,
+                        initialTitle: playlist.name,
+                        initialCoverURL: playlist.coverLargeURL
+                    )
+                } label: {
+                    HStack(spacing: 12) {
+                        ArtworkImage(url: playlist.coverURL, cornerRadius: 10, placeholderIcon: "music.note.list")
+                            .frame(width: 58, height: 58)
+
+                        VStack(alignment: .leading, spacing: 4) {
+                            Text(playlist.name)
+                                .font(.subheadline.weight(.semibold))
+                                .foregroundStyle(.primary)
+                                .lineLimit(1)
+
+                            HStack(spacing: 6) {
+                                if playlist.trackCount > 0 {
+                                    Text("\(playlist.trackCount) 首")
+                                }
+                                if let creator = playlist.creatorName, !creator.isEmpty {
+                                    Text("by \(creator)")
+                                }
+                            }
+                            .font(.caption)
+                            .foregroundStyle(.secondary)
+                            .lineLimit(1)
+                        }
+
+                        Spacer()
+
+                        Image(systemName: "chevron.right")
+                            .font(.caption)
+                            .foregroundStyle(.tertiary)
+                    }
+                    .padding(10)
+                    .frostedBackground(in: RoundedRectangle(cornerRadius: 14, style: .continuous))
+                }
+                .buttonStyle(.plain)
+    }
+
+    private func loadSubscribedPlaylists() async {
+        guard ncmService.isLoggedIn else { return }
+        isLoadingSubscribed = true
+        defer { isLoadingSubscribed = false }
+        do {
+            let result = try await ncmService.fetchUserPlaylists()
+            createdPlaylists = result.created
+            subscribedPlaylists = result.subscribed
+            subscribedLoadFailed = false
+        } catch {
+            subscribedLoadFailed = true
         }
     }
 
     private var savedOnlineSection: some View {
         VStack(alignment: .leading, spacing: 12) {
             SectionHeaderView(
-                title: "收藏歌单",
-                subtitle: "来自发现与搜索的精选歌单"
+                title: "本地收藏",
+                subtitle: "共 \(savedOnlinePlaylists.count + subscribedPlaylists.count) 个歌单"
             )
             .padding(.horizontal, 16)
+
+            if isLoadingSubscribed && subscribedPlaylists.isEmpty {
+                HStack(spacing: 8) {
+                    ProgressView()
+                    Text("正在同步网易云收藏歌单...")
+                        .font(.caption)
+                        .foregroundStyle(.secondary)
+                }
+                .padding(.horizontal, 16)
+            } else if subscribedLoadFailed && subscribedPlaylists.isEmpty {
+                Text("网易云收藏同步失败，下拉重试")
+                    .font(.caption)
+                    .foregroundStyle(.secondary)
+                    .padding(.horizontal, 16)
+            }
 
             LazyVStack(spacing: 10) {
                 ForEach(savedOnlinePlaylists) { saved in
@@ -181,6 +267,9 @@ struct SelfSongListView: View {
                             Label("取消收藏", systemImage: "heart.slash")
                         }
                     }
+                }
+                ForEach(subscribedPlaylists) { playlist in
+                    remotePlaylistRow(playlist)
                 }
             }
             .padding(.horizontal, 16)

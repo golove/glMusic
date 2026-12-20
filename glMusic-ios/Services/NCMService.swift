@@ -830,6 +830,38 @@ final class NCMService {
         return list.compactMap(NCMPlaylist.init(dict:))
     }
 
+    // MARK: - User Playlists
+
+    /// Playlists created by and subscribed to by the logged-in NetEase account.
+    func fetchUserPlaylists() async throws -> (created: [NCMPlaylist], subscribed: [NCMPlaylist]) {
+        await ensureSession()
+        if accountProfile == nil {
+            await refreshAccountStatus()
+        }
+        guard let uid = accountProfile?.userId else { return ([], []) }
+
+        var created: [NCMPlaylist] = []
+        var subscribed: [NCMPlaylist] = []
+        var offset = 0
+        let pageSize = 100
+        while true {
+            let resp = try await client.userPlaylist(uid: uid, limit: pageSize, offset: offset)
+            let list = resp.body["playlist"] as? [[String: Any]] ?? []
+            for dict in list {
+                guard let playlist = NCMPlaylist(dict: dict) else { continue }
+                if (dict["subscribed"] as? Bool) == true {
+                    subscribed.append(playlist)
+                } else {
+                    created.append(playlist)
+                }
+            }
+            let more = (resp.body["more"] as? Bool) ?? false
+            if !more || list.count < pageSize { break }
+            offset += pageSize
+        }
+        return (created, subscribed)
+    }
+
     // MARK: - Detail Pages
 
     func fetchPlaylistDetail(id: Int) async throws -> (

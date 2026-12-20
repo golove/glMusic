@@ -76,7 +76,7 @@ struct PlaylistDetailView: View {
                     )
                     .padding(.top, 40)
                 } else {
-                    VStack(spacing: 0) {
+                    LazyVStack(spacing: 0) {
                         HStack {
                             Text(summaryText)
                                 .font(.system(size: 15, weight: .medium))
@@ -132,7 +132,6 @@ struct PlaylistDetailView: View {
                         RoundedRectangle(cornerRadius: 26, style: .continuous)
                             .strokeBorder(Color.primary.opacity(0.05), lineWidth: 0.8)
                     )
-                    .shadow(color: .black.opacity(0.05), radius: 12, y: 4)
                     .padding(.horizontal, 16)
 
                     if tracks.count < allTrackIds.count {

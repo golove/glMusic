@@ -103,9 +103,11 @@ final class WidgetSyncManager {
         if stateChanged || forceReload || anchorMoved {
             reloadTimelines(force: true)
             cacheUpNextCoversIfNeeded(player: player, items: ([previousItem] + upNextItems).compactMap { $0 })
-        } else {
-            reloadTimelines(force: false)
         }
+        // No periodic reload while playing: the widget animates progress from
+        // playbackInterval itself. Reloading every 15s exhausts the widget
+        // refresh budget and the system stops honoring reloads (sync dies
+        // until reinstall). Only state changes reload now.
     }
 
     func processPendingCommandIfAny() {

@@ -10,9 +10,19 @@ import SwiftData
 
 @main
 struct glMusic_iosApp: App {
+    @State private var ncmService = NCMService()
+    @State private var audioPlayer = AudioPlayerManager()
+    @State private var themeManager = ThemeManager()
+    @State private var downloadManager = SongDownloadManager()
+
     var sharedModelContainer: ModelContainer = {
         let schema = Schema([
-            Item.self,
+            
+            LocalTrack.self,
+            CustomPlaylist.self,
+            SavedPlaylistSong.self,
+            SavedOnlinePlaylist.self,
+            SavedAlbum.self,
         ])
         let modelConfiguration = ModelConfiguration(schema: schema, isStoredInMemoryOnly: false)
 
@@ -25,7 +35,23 @@ struct glMusic_iosApp: App {
 
     var body: some Scene {
         WindowGroup {
-            ContentView()
+            ThemedRootContainer {
+                ContentView()
+            }
+            .environment(ncmService)
+            .environment(audioPlayer)
+            .environment(themeManager)
+            .environment(downloadManager)
+            .task {
+                WidgetSyncManager.shared.configure(
+                    audioPlayer: audioPlayer,
+                    modelContainer: sharedModelContainer,
+                    ncmService: ncmService
+                )
+            }
+            .onReceive(NotificationCenter.default.publisher(for: UIApplication.willEnterForegroundNotification)) { _ in
+                WidgetSyncManager.shared.processPendingCommandIfAny()
+            }
         }
         .modelContainer(sharedModelContainer)
     }

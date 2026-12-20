@@ -111,7 +111,22 @@ enum WidgetSharedStore {
         return dir
     }
 
+    // Snapshot lives in a file inside the App Group container, not in the
+    // shared UserDefaults suite: cfprefsd caches suite values per process,
+    // so the widget kept reading a stale placeholder while the app wrote
+    // new songs (2026-12-20). A plain file read is always fresh.
+    private static var snapshotFileURL: URL? {
+        FileManager.default.containerURL(
+            forSecurityApplicationGroupIdentifier: WidgetConstants.appGroupID
+        )?.appendingPathComponent("widget_snapshot.json")
+    }
+
     static func loadSnapshot() -> WidgetPlaybackSnapshot {
+        if let url = snapshotFileURL,
+           let data = try? Data(contentsOf: url),
+           let snapshot = try? JSONDecoder().decode(WidgetPlaybackSnapshot.self, from: data) {
+            return snapshot
+        }
         guard let data = defaults.data(forKey: WidgetConstants.snapshotKey),
               let snapshot = try? JSONDecoder().decode(WidgetPlaybackSnapshot.self, from: data) else {
             return .placeholder
@@ -121,6 +136,9 @@ enum WidgetSharedStore {
 
     static func saveSnapshot(_ snapshot: WidgetPlaybackSnapshot) {
         guard let data = try? JSONEncoder().encode(snapshot) else { return }
+        if let url = snapshotFileURL {
+            try? data.write(to: url, options: .atomic)
+        }
         defaults.set(data, forKey: WidgetConstants.snapshotKey)
     }
 

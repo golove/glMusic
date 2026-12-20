@@ -81,7 +81,10 @@ struct MusicWidgetProvider: TimelineProvider {
 }
 
 struct glMusicWidget: Widget {
-    let kind: String = "glMusicWidget"
+    // Kind bumped 2026-12-20: the old kind's refresh budget was exhausted by
+    // 15s periodic reloads and the system kept serving its archived
+    // placeholder view, ignoring reloads and re-adds. A new kind starts fresh.
+    let kind: String = "glMusicWidgetV2"
 
     var body: some WidgetConfiguration {
         StaticConfiguration(kind: kind, provider: MusicWidgetProvider()) { entry in

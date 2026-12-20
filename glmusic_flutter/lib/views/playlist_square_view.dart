@@ -1,11 +1,14 @@
 import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
+import '../components/hover_play_card.dart';
+import '../components/shared_ui.dart';
 import '../models/app_theme.dart';
 import '../models/music.dart';
 import '../providers/player_provider.dart';
 import '../providers/theme_provider.dart';
 import '../services/rust_core_service.dart';
-import '../components/hover_play_card.dart';
+import '../l10n/app_strings.dart';
+import '../providers/language_provider.dart';
 
 class PlaylistSquareView extends StatefulWidget {
   const PlaylistSquareView({super.key});
@@ -33,6 +36,7 @@ class _PlaylistSquareViewState extends State<PlaylistSquareView> {
   String _currentCategory = '全部';
   List<Playlist> _playlists = [];
   bool _isLoading = true;
+  bool _hasError = false;
 
   @override
   void initState() {
@@ -41,7 +45,21 @@ class _PlaylistSquareViewState extends State<PlaylistSquareView> {
   }
 
   Future<void> _loadPlaylists() async {
-    setState(() => _isLoading = true);
+    final cached =
+        _core.cache.getSync<List<Playlist>>('top_pl_${_currentCategory}_35_0');
+    if (cached != null) {
+      setState(() {
+        _playlists = cached;
+        _isLoading = false;
+        _hasError = false;
+      });
+      return;
+    }
+
+    setState(() {
+      _isLoading = true;
+      _hasError = false;
+    });
     try {
       final list = await _core.getTopPlaylists(cat: _currentCategory, limit: 35);
       if (mounted) {
@@ -51,7 +69,12 @@ class _PlaylistSquareViewState extends State<PlaylistSquareView> {
         });
       }
     } catch (_) {
-      if (mounted) setState(() => _isLoading = false);
+      if (mounted) {
+        setState(() {
+          _isLoading = false;
+          _hasError = _playlists.isEmpty;
+        });
+      }
     }
   }
 
@@ -63,20 +86,20 @@ class _PlaylistSquareViewState extends State<PlaylistSquareView> {
 
   @override
   Widget build(BuildContext context) {
-    final theme = context.watch<ThemeProvider>();
+    context.watch<LanguageProvider>();
+    final accent = context.select<ThemeProvider, Color>((t) => t.primaryColor);
     final player = context.read<PlayerProvider>();
 
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
-        // Editorial Header + Clean Filled Category Pills
         Padding(
-          padding: const EdgeInsets.fromLTRB(32, 20, 32, 12),
+          padding: const EdgeInsets.fromLTRB(32, 2, 32, 12),
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
-              const Text(
-                '歌单广场',
+              Text(
+                S.playlistSquare,
                 style: TextStyle(
                   color: AppColors.textPrimary,
                   fontSize: 26,
@@ -105,16 +128,20 @@ class _PlaylistSquareViewState extends State<PlaylistSquareView> {
                           alignment: Alignment.center,
                           decoration: BoxDecoration(
                             color: isSelected
-                                ? theme.primaryColor
+                                ? accent
                                 : Colors.white.withValues(alpha: 0.055),
                             borderRadius: BorderRadius.circular(17),
                           ),
                           child: Text(
-                            cat,
+                            S.playlistCategoryLabel(cat),
                             style: TextStyle(
-                              color: isSelected ? Colors.white : AppColors.textSecondary,
+                              color: isSelected
+                                  ? Colors.white
+                                  : AppColors.textSecondary,
                               fontSize: 12.5,
-                              fontWeight: isSelected ? FontWeight.w600 : FontWeight.w400,
+                              fontWeight: isSelected
+                                  ? FontWeight.w600
+                                  : FontWeight.w400,
                             ),
                           ),
                         ),
@@ -126,49 +153,64 @@ class _PlaylistSquareViewState extends State<PlaylistSquareView> {
             ],
           ),
         ),
-
-        // Grid Content
         Expanded(
           child: _isLoading
-              ? Center(
-                  child: CircularProgressIndicator(
-                    strokeWidth: 2.2,
-                    valueColor: AlwaysStoppedAnimation<Color>(theme.primaryColor),
-                  ),
+              ? const Padding(
+                  padding: EdgeInsets.fromLTRB(32, 12, 32, 0),
+                  child: PlaylistGridSkeleton(itemCount: 10),
                 )
-              : LayoutBuilder(
-                  builder: (context, constraints) {
-                    final crossAxisCount = (constraints.maxWidth / 172).floor().clamp(4, 6);
+              : _hasError
+                  ? ContentStateView(
+                      icon: Icons.grid_view_rounded,
+                      title: S.playlistSquareLoadFailed,
+                      actionLabel: S.retry,
+                      onAction: _loadPlaylists,
+                    )
+                  : LayoutBuilder(
+                      builder: (context, constraints) {
+                        final crossAxisCount =
+                            (constraints.maxWidth / 172).floor().clamp(4, 6);
 
-                    return GridView.builder(
-                      padding: const EdgeInsets.fromLTRB(32, 12, 32, 120),
-                      gridDelegate: SliverGridDelegateWithFixedCrossAxisCount(
-                        crossAxisCount: crossAxisCount,
-                        crossAxisSpacing: 20,
-                        mainAxisSpacing: 24,
-                        childAspectRatio: 0.76,
-                      ),
-                      itemCount: _playlists.length,
-                      itemBuilder: (ctx, index) {
-                        final pl = _playlists[index];
-                        return HoverPlayCard(
-                          title: pl.name,
-                          imageUrl: pl.coverImgUrl,
-                          playCount: pl.playCount,
-                          onTap: () => player.navigateTo('playlistDetail', id: pl.id, meta: pl),
-                          onPlay: () async {
-                            try {
-                              final (_, songs) = await _core.getPlaylistDetail(pl.id);
-                              if (songs.isNotEmpty) {
-                                player.playSong(songs[0], newQueue: songs, index: 0);
-                              }
-                            } catch (_) {}
+                        return GridView.builder(
+                          padding: const EdgeInsets.fromLTRB(32, 12, 32, 120),
+                          gridDelegate:
+                              SliverGridDelegateWithFixedCrossAxisCount(
+                            crossAxisCount: crossAxisCount,
+                            crossAxisSpacing: 20,
+                            mainAxisSpacing: 24,
+                            childAspectRatio: 0.76,
+                          ),
+                          itemCount: _playlists.length,
+                          itemBuilder: (ctx, index) {
+                            final pl = _playlists[index];
+                            return HoverPlayCard(
+                              title: pl.name,
+                              imageUrl: pl.coverImgUrl,
+                              playCount: pl.playCount,
+                              onTap: () => player.navigateTo(
+                                'playlistDetail',
+                                id: pl.id,
+                                title: pl.name,
+                                meta: pl,
+                              ),
+                              onPlay: () async {
+                                try {
+                                  final (_, songs) =
+                                      await _core.getPlaylistDetail(pl.id);
+                                  if (songs.isNotEmpty) {
+                                    player.playSong(
+                                      songs[0],
+                                      newQueue: songs,
+                                      index: 0,
+                                    );
+                                  }
+                                } catch (_) {}
+                              },
+                            );
                           },
                         );
                       },
-                    );
-                  },
-                ),
+                    ),
         ),
       ],
     );

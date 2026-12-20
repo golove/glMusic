@@ -4,6 +4,7 @@
 
 list(APPEND FLUTTER_PLUGIN_LIST
   audioplayers_linux
+  flutter_js_runtime
   screen_retriever_linux
   window_manager
 )

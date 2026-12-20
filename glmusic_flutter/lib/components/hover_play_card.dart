@@ -1,15 +1,18 @@
 import 'dart:ui';
+import 'package:flutter/cupertino.dart';
 import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
-import 'package:cached_network_image/cached_network_image.dart';
 import '../models/app_theme.dart';
 import '../providers/theme_provider.dart';
+import 'shared_ui.dart';
+import '../providers/language_provider.dart';
 
 class HoverPlayCard extends StatefulWidget {
   final String title;
   final String? subtitle;
   final String imageUrl;
   final int? playCount;
+  final bool playCountBelow;
   final VoidCallback onTap;
   final VoidCallback onPlay;
 
@@ -19,6 +22,7 @@ class HoverPlayCard extends StatefulWidget {
     this.subtitle,
     required this.imageUrl,
     this.playCount,
+    this.playCountBelow = false,
     required this.onTap,
     required this.onPlay,
   });
@@ -32,7 +36,9 @@ class _HoverPlayCardState extends State<HoverPlayCard> {
 
   @override
   Widget build(BuildContext context) {
-    final theme = context.watch<ThemeProvider>();
+    context.watch<LanguageProvider>();
+    final primaryColor =
+        context.select<ThemeProvider, Color>((t) => t.primaryColor);
 
     return MouseRegion(
       cursor: SystemMouseCursors.click,
@@ -43,18 +49,19 @@ class _HoverPlayCardState extends State<HoverPlayCard> {
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
-            // Square Cover Artwork with Smooth Hover Lift & Ambient Shadow
             Expanded(
               child: AnimatedContainer(
                 duration: const Duration(milliseconds: 220),
                 curve: Curves.easeOutCubic,
-                transform: Matrix4.translationValues(0, _isHovering ? -4.0 : 0.0, 0),
+                transform:
+                    Matrix4.translationValues(0, _isHovering ? -4.0 : 0.0, 0),
                 decoration: BoxDecoration(
                   borderRadius: BorderRadius.circular(13),
                   boxShadow: [
                     BoxShadow(
-                      color: Colors.black.withValues(alpha: _isHovering ? 0.50 : 0.28),
-                      blurRadius: _isHovering ? 22 : 12,
+                      color: Colors.black
+                          .withValues(alpha: _isHovering ? 0.30 : 0.0),
+                      blurRadius: _isHovering ? 10 : 0,
                       offset: Offset(0, _isHovering ? 10 : 5),
                     ),
                   ],
@@ -64,27 +71,18 @@ class _HoverPlayCardState extends State<HoverPlayCard> {
                   child: Stack(
                     fit: StackFit.expand,
                     children: [
-                      // Artwork with subtle zoom on hover
                       AnimatedScale(
                         scale: _isHovering ? 1.045 : 1.0,
-                        duration: const Duration(milliseconds: 300),
+                        duration: const Duration(milliseconds: 280),
                         curve: Curves.easeOutCubic,
-                        child: widget.imageUrl.isNotEmpty
-                            ? CachedNetworkImage(
-                                imageUrl: widget.imageUrl,
-                                fit: BoxFit.cover,
-                                errorWidget: (_, _, _) => Container(
-                                  color: AppColors.surfaceElevated,
-                                  child: const Icon(Icons.music_note_rounded, color: Colors.white24),
-                                ),
-                              )
-                            : Container(
-                                color: AppColors.surfaceElevated,
-                                child: const Icon(Icons.music_note_rounded, color: Colors.white24),
-                              ),
+                        child: CoverImage(
+                          url: widget.imageUrl,
+                          size: 240,
+                          borderRadius: 13,
+                          showBorder: false,
+                        ),
                       ),
 
-                      // Hover subtle bottom gradient vignette
                       AnimatedOpacity(
                         duration: const Duration(milliseconds: 200),
                         opacity: _isHovering ? 1.0 : 0.0,
@@ -103,21 +101,20 @@ class _HoverPlayCardState extends State<HoverPlayCard> {
                         ),
                       ),
 
-                      // Subtle inner specular hairline border (prevents dark covers blending into obsidian canvas)
                       IgnorePointer(
                         child: Container(
                           decoration: BoxDecoration(
                             borderRadius: BorderRadius.circular(13),
                             border: Border.all(
-                              color: Colors.white.withValues(alpha: _isHovering ? 0.16 : 0.07),
+                              color: Colors.white
+                                  .withValues(alpha: _isHovering ? 0.16 : 0.07),
                               width: 0.8,
                             ),
                           ),
                         ),
                       ),
 
-                      // Translucent Frosted Play Count Badge
-                      if (widget.playCount != null)
+                      if (widget.playCount != null && !widget.playCountBelow)
                         Positioned(
                           top: 8,
                           right: 8,
@@ -126,9 +123,12 @@ class _HoverPlayCardState extends State<HoverPlayCard> {
                             child: BackdropFilter(
                               filter: ImageFilter.blur(sigmaX: 12, sigmaY: 12),
                               child: Container(
-                                padding: const EdgeInsets.symmetric(horizontal: 7, vertical: 3),
+                                padding: const EdgeInsets.symmetric(
+                                  horizontal: 7,
+                                  vertical: 3,
+                                ),
                                 decoration: BoxDecoration(
-                                  color: Colors.black.withValues(alpha: 0.42),
+                                  color: Colors.black.withValues(alpha: 0.44),
                                   borderRadius: BorderRadius.circular(10),
                                   border: Border.all(
                                     color: Colors.white.withValues(alpha: 0.12),
@@ -139,18 +139,20 @@ class _HoverPlayCardState extends State<HoverPlayCard> {
                                   mainAxisSize: MainAxisSize.min,
                                   children: [
                                     const Icon(
-                                      Icons.play_arrow_rounded,
+                                      CupertinoIcons.play_fill,
                                       color: Colors.white70,
                                       size: 11,
                                     ),
                                     const SizedBox(width: 2),
                                     Text(
-                                      _formatPlayCount(widget.playCount!),
+                                      formatPlayCount(widget.playCount!),
                                       style: const TextStyle(
                                         color: Colors.white,
                                         fontSize: 10,
                                         fontWeight: FontWeight.w500,
-                                        fontFeatures: [FontFeature.tabularFigures()],
+                                        fontFeatures: [
+                                          FontFeature.tabularFigures(),
+                                        ],
                                       ),
                                     ),
                                   ],
@@ -160,7 +162,6 @@ class _HoverPlayCardState extends State<HoverPlayCard> {
                           ),
                         ),
 
-                      // Floating Accent Play Button on Hover
                       AnimatedPositioned(
                         duration: const Duration(milliseconds: 220),
                         curve: Curves.easeOutCubic,
@@ -171,12 +172,13 @@ class _HoverPlayCardState extends State<HoverPlayCard> {
                           opacity: _isHovering ? 1.0 : 0.0,
                           child: GestureDetector(
                             onTap: widget.onPlay,
-                            child: Container(
-                              width: 40,
-                              height: 40,
+                            child: PressableScale(
+                              child: Container(
+                              width: 46,
+                              height: 46,
                               decoration: BoxDecoration(
                                 shape: BoxShape.circle,
-                                color: theme.primaryColor,
+                                color: primaryColor,
                                 boxShadow: [
                                   BoxShadow(
                                     color: Colors.black.withValues(alpha: 0.45),
@@ -184,16 +186,17 @@ class _HoverPlayCardState extends State<HoverPlayCard> {
                                     offset: const Offset(0, 4),
                                   ),
                                   BoxShadow(
-                                    color: theme.primaryColor.withValues(alpha: 0.45),
+                                    color: primaryColor.withValues(alpha: 0.45),
                                     blurRadius: 16,
                                     offset: const Offset(0, 2),
                                   ),
                                 ],
                               ),
                               child: const Icon(
-                                Icons.play_arrow_rounded,
+                                CupertinoIcons.play_fill,
                                 color: Colors.white,
-                                size: 24,
+                                size: 28,
+                              ),
                               ),
                             ),
                           ),
@@ -204,31 +207,38 @@ class _HoverPlayCardState extends State<HoverPlayCard> {
                 ),
               ),
             ),
-
             const SizedBox(height: 10),
-
-            // Title
             Text(
               widget.title,
               maxLines: 2,
               overflow: TextOverflow.ellipsis,
               style: TextStyle(
-                color: _isHovering ? Colors.white : AppColors.textPrimary.withValues(alpha: 0.9),
-                fontSize: 13,
-                fontWeight: FontWeight.w500,
+                color: AppColors.textPrimary,
+                fontSize: 14,
+                fontWeight: FontWeight.w600,
                 height: 1.32,
                 letterSpacing: 0.05,
               ),
             ),
-
-            // Optional Subtitle
+            if (widget.playCountBelow && widget.playCount != null) ...[
+              const SizedBox(height: 3),
+              Text(
+                '${formatPlayCount(widget.playCount!)} 次播放',
+                maxLines: 1,
+                overflow: TextOverflow.ellipsis,
+                style: TextStyle(
+                  color: AppColors.textMuted,
+                  fontSize: 12,
+                ),
+              ),
+            ],
             if (widget.subtitle != null && widget.subtitle!.isNotEmpty) ...[
               const SizedBox(height: 3),
               Text(
                 widget.subtitle!,
                 maxLines: 1,
                 overflow: TextOverflow.ellipsis,
-                style: const TextStyle(
+                style: TextStyle(
                   color: AppColors.textMuted,
                   fontSize: 11.5,
                 ),
@@ -238,15 +248,5 @@ class _HoverPlayCardState extends State<HoverPlayCard> {
         ),
       ),
     );
-  }
-
-  String _formatPlayCount(int count) {
-    if (count > 100000000) {
-      return '${(count / 100000000).toStringAsFixed(1)}亿';
-    }
-    if (count > 10000) {
-      return '${(count / 10000).toStringAsFixed(0)}万';
-    }
-    return count.toString();
   }
 }

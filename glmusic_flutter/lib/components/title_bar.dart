@@ -5,6 +5,8 @@ import 'package:window_manager/window_manager.dart';
 import '../models/app_theme.dart';
 import '../providers/player_provider.dart';
 import '../providers/theme_provider.dart';
+import '../l10n/app_strings.dart';
+import '../providers/language_provider.dart';
 
 class TitleBar extends StatefulWidget {
   const TitleBar({super.key});
@@ -44,8 +46,16 @@ class _TitleBarState extends State<TitleBar> {
 
   @override
   Widget build(BuildContext context) {
-    final player = context.watch<PlayerProvider>();
-    final theme = context.watch<ThemeProvider>();
+    context.watch<LanguageProvider>();
+    final canGoBack =
+        context.select<PlayerProvider, bool>((p) => p.canGoBack);
+    final canGoForward =
+        context.select<PlayerProvider, bool>((p) => p.canGoForward);
+    final currentNav =
+        context.select<PlayerProvider, NavDestination>((p) => p.currentNav);
+    final primaryColor =
+        context.select<ThemeProvider, Color>((t) => t.primaryColor);
+    final player = context.read<PlayerProvider>();
 
     return GestureDetector(
       behavior: HitTestBehavior.translucent,
@@ -58,52 +68,49 @@ class _TitleBarState extends State<TitleBar> {
         }
       },
       child: Container(
-        height: 56,
+        height: 54,
         padding: const EdgeInsets.symmetric(horizontal: 24),
         decoration: BoxDecoration(
           color: Colors.transparent,
           border: Border(
             bottom: BorderSide(
-              color: Colors.white.withValues(alpha: 0.04),
+              color: Colors.white.withValues(alpha: 0.045),
               width: 0.6,
             ),
           ),
         ),
         child: Row(
           children: [
-            // Back / Forward Navigation Pills
             Row(
               children: [
                 _NavButton(
                   icon: Icons.chevron_left_rounded,
-                  enabled: player.canGoBack,
+                  enabled: canGoBack,
                   onTap: player.navigateBack,
                 ),
                 const SizedBox(width: 6),
                 _NavButton(
                   icon: Icons.chevron_right_rounded,
-                  enabled: player.canGoForward,
+                  enabled: canGoForward,
                   onTap: player.navigateForward,
                 ),
               ],
             ),
-
             const SizedBox(width: 16),
-
-            // Current Route Breadcrumb
-            Text(
-              _resolveRouteTitle(player.currentNav.route),
-              style: const TextStyle(
-                color: AppColors.textMuted,
-                fontSize: 13,
-                fontWeight: FontWeight.w500,
-                letterSpacing: 0.1,
+            Flexible(
+              child: Text(
+                _resolveRouteTitle(currentNav),
+                style: TextStyle(
+                  color: AppColors.textMuted,
+                  fontSize: 13,
+                  fontWeight: FontWeight.w500,
+                  letterSpacing: 0.1,
+                ),
+                maxLines: 1,
+                overflow: TextOverflow.ellipsis,
               ),
             ),
-
             const Spacer(),
-
-            // Sleek Global Quick Search Input
             AnimatedContainer(
               duration: const Duration(milliseconds: 200),
               curve: Curves.easeOutCubic,
@@ -116,7 +123,7 @@ class _TitleBarState extends State<TitleBar> {
                 borderRadius: BorderRadius.circular(17),
                 border: Border.all(
                   color: _isSearchFocused
-                      ? theme.primaryColor.withValues(alpha: 0.55)
+                      ? primaryColor.withValues(alpha: 0.55)
                       : Colors.white.withValues(alpha: 0.07),
                   width: 0.9,
                 ),
@@ -127,20 +134,20 @@ class _TitleBarState extends State<TitleBar> {
                   Icon(
                     Icons.search_rounded,
                     size: 16,
-                    color: _isSearchFocused ? theme.primaryColor : AppColors.textMuted,
+                    color: _isSearchFocused ? primaryColor : AppColors.textMuted,
                   ),
                   const SizedBox(width: 8),
                   Expanded(
                     child: TextField(
                       controller: _quickSearchCtrl,
                       focusNode: _searchFocus,
-                      style: const TextStyle(
+                      style: TextStyle(
                         color: AppColors.textPrimary,
                         fontSize: 12.5,
                       ),
-                      cursorColor: theme.primaryColor,
-                      decoration: const InputDecoration(
-                        hintText: '搜索音乐、歌手、专辑...',
+                      cursorColor: primaryColor,
+                      decoration: InputDecoration(
+                        hintText: S.titleSearchHint,
                         hintStyle: TextStyle(
                           color: AppColors.textSubtle,
                           fontSize: 12.5,
@@ -149,20 +156,24 @@ class _TitleBarState extends State<TitleBar> {
                         isDense: true,
                         contentPadding: EdgeInsets.symmetric(vertical: 8),
                       ),
+                      onChanged: (_) => setState(() {}),
                       onSubmitted: _submitQuickSearch,
                     ),
                   ),
                   if (!_isSearchFocused && _quickSearchCtrl.text.isEmpty)
                     Container(
                       margin: const EdgeInsets.only(right: 8),
-                      padding: const EdgeInsets.symmetric(horizontal: 5, vertical: 2),
+                      padding: const EdgeInsets.symmetric(
+                        horizontal: 5,
+                        vertical: 2,
+                      ),
                       decoration: BoxDecoration(
                         color: Colors.white.withValues(alpha: 0.06),
                         borderRadius: BorderRadius.circular(5),
                       ),
                       child: Text(
                         Platform.isMacOS ? '⌘K' : 'Ctrl K',
-                        style: const TextStyle(
+                        style: TextStyle(
                           color: AppColors.textSubtle,
                           fontSize: 9.5,
                           fontWeight: FontWeight.w600,
@@ -175,16 +186,21 @@ class _TitleBarState extends State<TitleBar> {
                         _quickSearchCtrl.clear();
                         setState(() {});
                       },
-                      child: const Padding(
-                        padding: EdgeInsets.symmetric(horizontal: 8),
-                        child: Icon(Icons.close_rounded, size: 14, color: AppColors.textMuted),
+                      child: MouseRegion(
+                        cursor: SystemMouseCursors.click,
+                        child: Padding(
+                          padding: EdgeInsets.symmetric(horizontal: 8),
+                          child: Icon(
+                            Icons.close_rounded,
+                            size: 14,
+                            color: AppColors.textMuted,
+                          ),
+                        ),
                       ),
                     ),
                 ],
               ),
             ),
-
-            // Windows / Linux Window Controls
             if (Platform.isWindows || Platform.isLinux) ...[
               const SizedBox(width: 14),
               _WindowControlButton(
@@ -213,30 +229,37 @@ class _TitleBarState extends State<TitleBar> {
     );
   }
 
-  String _resolveRouteTitle(String route) {
-    switch (route) {
+  String _resolveRouteTitle(NavDestination nav) {
+    if (nav.title != null && nav.title!.isNotEmpty) {
+      return nav.title!;
+    }
+    switch (nav.route) {
       case 'home':
-        return '现在就听';
+        return S.listenNow;
       case 'daily':
-        return '每日推荐';
+        return S.dailyRecommend;
+      case 'personalFm':
+        return S.personalFm;
       case 'playlistSquare':
-        return '歌单广场';
+        return S.playlistSquare;
       case 'browse':
-        return '排行榜';
+        return S.browseCharts;
       case 'radio':
-        return '广播电台';
+        return S.radio;
       case 'search':
-        return '搜索';
+        return S.search;
       case 'history':
-        return '播放历史';
+        return S.playHistory;
       case 'favorites':
-        return '喜欢音乐';
+        return S.likedMusic;
       case 'playlistDetail':
-        return '歌单';
+        return S.playlist;
+      case 'customPlaylistDetail':
+        return S.customPlaylists;
       case 'albumDetail':
-        return '专辑';
+        return S.album;
       case 'artistDetail':
-        return '艺人';
+        return S.artist;
       default:
         return 'glMusic';
     }
@@ -263,6 +286,7 @@ class _NavButtonState extends State<_NavButton> {
 
   @override
   Widget build(BuildContext context) {
+    context.watch<LanguageProvider>();
     return MouseRegion(
       cursor: widget.enabled ? SystemMouseCursors.click : SystemMouseCursors.basic,
       onEnter: (_) => setState(() => _hover = true),
@@ -315,6 +339,7 @@ class _WindowControlButtonState extends State<_WindowControlButton> {
 
   @override
   Widget build(BuildContext context) {
+    context.watch<LanguageProvider>();
     final hoverBg = widget.isClose
         ? const Color(0xFFE81123)
         : Colors.white.withValues(alpha: 0.1);

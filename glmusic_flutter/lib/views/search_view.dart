@@ -1,14 +1,16 @@
 import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
-import 'package:cached_network_image/cached_network_image.dart';
 import 'package:shared_preferences/shared_preferences.dart';
+import '../components/hover_play_card.dart';
+import '../components/shared_ui.dart';
+import '../components/song_row.dart';
 import '../models/app_theme.dart';
 import '../models/music.dart';
 import '../providers/player_provider.dart';
 import '../providers/theme_provider.dart';
 import '../services/rust_core_service.dart';
-import '../components/song_row.dart';
-import '../components/hover_play_card.dart';
+import '../l10n/app_strings.dart';
+import '../providers/language_provider.dart';
 
 class SearchView extends StatefulWidget {
   final String? initialQuery;
@@ -107,16 +109,24 @@ class _SearchViewState extends State<SearchView> {
       ]);
 
       final rawSongs = (results[0]['songs'] ?? []) as List<dynamic>;
-      final songs = rawSongs.map((s) => Song.fromRaw(s as Map<String, dynamic>)).toList();
+      final songs = rawSongs
+          .map((s) => Song.fromRaw(s as Map<String, dynamic>))
+          .toList();
 
       final rawPlaylists = (results[1]['playlists'] ?? []) as List<dynamic>;
-      final playlists = rawPlaylists.map((p) => Playlist.fromJson(p as Map<String, dynamic>)).toList();
+      final playlists = rawPlaylists
+          .map((p) => Playlist.fromJson(p as Map<String, dynamic>))
+          .toList();
 
       final rawAlbums = (results[2]['albums'] ?? []) as List<dynamic>;
-      final albums = rawAlbums.map((a) => Album.fromJson(a as Map<String, dynamic>)).toList();
+      final albums = rawAlbums
+          .map((a) => Album.fromJson(a as Map<String, dynamic>))
+          .toList();
 
       final rawArtists = (results[3]['artists'] ?? []) as List<dynamic>;
-      final artists = rawArtists.map((a) => Artist.fromJson(a as Map<String, dynamic>)).toList();
+      final artists = rawArtists
+          .map((a) => Artist.fromJson(a as Map<String, dynamic>))
+          .toList();
 
       if (mounted) {
         setState(() {
@@ -134,15 +144,15 @@ class _SearchViewState extends State<SearchView> {
 
   @override
   Widget build(BuildContext context) {
-    final theme = context.watch<ThemeProvider>();
-    final player = context.watch<PlayerProvider>();
+    context.watch<LanguageProvider>();
+    final accent = context.select<ThemeProvider, Color>((t) => t.primaryColor);
+    final player = context.read<PlayerProvider>();
 
     return Padding(
-      padding: const EdgeInsets.fromLTRB(32, 20, 32, 0),
+      padding: const EdgeInsets.fromLTRB(32, 2, 32, 0),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          // Large Spotlight Search Input
           Container(
             height: 48,
             decoration: BoxDecoration(
@@ -153,17 +163,21 @@ class _SearchViewState extends State<SearchView> {
             child: Row(
               children: [
                 const SizedBox(width: 16),
-                Icon(Icons.search_rounded, color: theme.primaryColor, size: 20),
+                Icon(Icons.search_rounded, color: accent, size: 20),
                 const SizedBox(width: 12),
                 Expanded(
                   child: TextField(
                     controller: _searchController,
                     autofocus: widget.initialQuery == null,
-                    style: const TextStyle(color: AppColors.textPrimary, fontSize: 14.5),
-                    cursorColor: theme.primaryColor,
-                    decoration: const InputDecoration(
-                      hintText: '搜索歌曲、歌手、专辑或歌单...',
-                      hintStyle: TextStyle(color: AppColors.textSubtle, fontSize: 14),
+                    style: TextStyle(
+                      color: AppColors.textPrimary,
+                      fontSize: 14.5,
+                    ),
+                    cursorColor: accent,
+                    decoration: InputDecoration(
+                      hintText: S.searchHint,
+                      hintStyle:
+                          TextStyle(color: AppColors.textSubtle, fontSize: 14),
                       border: InputBorder.none,
                       isDense: true,
                     ),
@@ -173,22 +187,24 @@ class _SearchViewState extends State<SearchView> {
                 ),
                 if (_searchController.text.isNotEmpty)
                   IconButton(
-                    icon: const Icon(Icons.close_rounded, color: AppColors.textMuted, size: 18),
+                    icon: Icon(
+                      Icons.close_rounded,
+                      color: AppColors.textMuted,
+                      size: 18,
+                    ),
                     onPressed: () {
                       _searchController.clear();
                       setState(() => _hasSearched = false);
                     },
                     padding: EdgeInsets.zero,
-                    constraints: const BoxConstraints(minWidth: 36, minHeight: 36),
+                    constraints:
+                        const BoxConstraints(minWidth: 36, minHeight: 36),
                   ),
                 const SizedBox(width: 6),
               ],
             ),
           ),
-
           const SizedBox(height: 22),
-
-          // Recent & Hot Keywords before searching
           if (!_hasSearched)
             Expanded(
               child: ListView(
@@ -197,8 +213,8 @@ class _SearchViewState extends State<SearchView> {
                   if (_recentKeywords.isNotEmpty) ...[
                     Row(
                       children: [
-                        const Text(
-                          '最近搜索',
+                        Text(
+                          S.recentSearches,
                           style: TextStyle(
                             color: AppColors.textPrimary,
                             fontSize: 14,
@@ -210,10 +226,13 @@ class _SearchViewState extends State<SearchView> {
                           onPressed: _clearRecentKeywords,
                           style: TextButton.styleFrom(
                             foregroundColor: AppColors.textMuted,
-                            padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
+                            padding: const EdgeInsets.symmetric(
+                              horizontal: 8,
+                              vertical: 4,
+                            ),
                             minimumSize: Size.zero,
                           ),
-                          child: const Text('清空', style: TextStyle(fontSize: 12)),
+                          child: Text(S.clear, style: TextStyle(fontSize: 12)),
                         ),
                       ],
                     ),
@@ -234,10 +253,9 @@ class _SearchViewState extends State<SearchView> {
                     ),
                     const SizedBox(height: 28),
                   ],
-
                   if (_hotKeywords.isNotEmpty) ...[
-                    const Text(
-                      '大家都在搜',
+                    Text(
+                      S.trendingSearches,
                       style: TextStyle(
                         color: AppColors.textPrimary,
                         fontSize: 14,
@@ -252,7 +270,7 @@ class _SearchViewState extends State<SearchView> {
                         final isTop = entry.key < 3;
                         return _SearchChip(
                           label: entry.value,
-                          highlightColor: isTop ? theme.primaryColor : null,
+                          highlightColor: isTop ? accent : null,
                           onTap: () {
                             _searchController.text = entry.value;
                             _performSearch(entry.value);
@@ -264,31 +282,22 @@ class _SearchViewState extends State<SearchView> {
                 ],
               ),
             ),
-
-          // Search Results
           if (_hasSearched) ...[
-            // Sleek Segmented Tab Row
             Row(
               children: [
-                _buildTabButton('单曲', _songResults.length, 0, theme),
+                _buildTabButton(S.tabSongs, _songResults.length, 0, accent),
                 const SizedBox(width: 8),
-                _buildTabButton('歌单', _playlistResults.length, 1, theme),
+                _buildTabButton(S.tabPlaylists, _playlistResults.length, 1, accent),
                 const SizedBox(width: 8),
-                _buildTabButton('专辑', _albumResults.length, 2, theme),
+                _buildTabButton(S.tabAlbums, _albumResults.length, 2, accent),
                 const SizedBox(width: 8),
-                _buildTabButton('歌手', _artistResults.length, 3, theme),
+                _buildTabButton(S.tabArtists, _artistResults.length, 3, accent),
               ],
             ),
             const SizedBox(height: 16),
-
             Expanded(
               child: _isSearching
-                  ? Center(
-                      child: CircularProgressIndicator(
-                        strokeWidth: 2.2,
-                        valueColor: AlwaysStoppedAnimation<Color>(theme.primaryColor),
-                      ),
-                    )
+                  ? const SongListSkeleton(itemCount: 8)
                   : _buildSelectedTabContent(player),
             ),
           ],
@@ -297,7 +306,7 @@ class _SearchViewState extends State<SearchView> {
     );
   }
 
-  Widget _buildTabButton(String label, int count, int index, ThemeProvider theme) {
+  Widget _buildTabButton(String label, int count, int index, Color accent) {
     final isSelected = _selectedTab == index;
     return MouseRegion(
       cursor: SystemMouseCursors.click,
@@ -307,9 +316,8 @@ class _SearchViewState extends State<SearchView> {
           duration: const Duration(milliseconds: 160),
           padding: const EdgeInsets.symmetric(horizontal: 15, vertical: 7),
           decoration: BoxDecoration(
-            color: isSelected
-                ? theme.primaryColor
-                : Colors.white.withValues(alpha: 0.055),
+            color:
+                isSelected ? accent : Colors.white.withValues(alpha: 0.055),
             borderRadius: BorderRadius.circular(18),
           ),
           child: Row(
@@ -356,30 +364,30 @@ class _SearchViewState extends State<SearchView> {
 
   Widget _buildSongResults() {
     if (_songResults.isEmpty) {
-      return const Center(
-        child: Text('未找到匹配歌曲', style: TextStyle(color: AppColors.textMuted)),
+      return ContentStateView(
+        icon: Icons.music_off_rounded,
+        title: S.noMatchingSongs,
       );
     }
 
     return ListView.builder(
       padding: const EdgeInsets.only(bottom: 120),
       itemCount: _songResults.length,
-      itemBuilder: (ctx, index) {
-        return SongRow(
-          index: index,
-          song: _songResults[index],
-          queue: _songResults,
-          showAlbum: true,
-          showCover: true,
-        );
-      },
+      itemBuilder: (ctx, index) => SongRow(
+        index: index,
+        song: _songResults[index],
+        queue: _songResults,
+        showAlbum: true,
+        showCover: true,
+      ),
     );
   }
 
   Widget _buildPlaylistResults(PlayerProvider player) {
     if (_playlistResults.isEmpty) {
-      return const Center(
-        child: Text('未找到匹配歌单', style: TextStyle(color: AppColors.textMuted)),
+      return ContentStateView(
+        icon: Icons.queue_music_rounded,
+        title: S.noMatchingPlaylists,
       );
     }
 
@@ -402,7 +410,12 @@ class _SearchViewState extends State<SearchView> {
               title: pl.name,
               imageUrl: pl.coverImgUrl,
               playCount: pl.playCount,
-              onTap: () => player.navigateTo('playlistDetail', id: pl.id, meta: pl),
+              onTap: () => player.navigateTo(
+                'playlistDetail',
+                id: pl.id,
+                title: pl.name,
+                meta: pl,
+              ),
               onPlay: () async {
                 try {
                   final (_, songs) = await _core.getPlaylistDetail(pl.id);
@@ -420,8 +433,9 @@ class _SearchViewState extends State<SearchView> {
 
   Widget _buildAlbumResults(PlayerProvider player) {
     if (_albumResults.isEmpty) {
-      return const Center(
-        child: Text('未找到匹配专辑', style: TextStyle(color: AppColors.textMuted)),
+      return ContentStateView(
+        icon: Icons.album_outlined,
+        title: S.noMatchingAlbums,
       );
     }
 
@@ -444,7 +458,12 @@ class _SearchViewState extends State<SearchView> {
               title: album.name,
               subtitle: album.artist?.name,
               imageUrl: album.picUrl,
-              onTap: () => player.navigateTo('albumDetail', id: album.id, meta: album),
+              onTap: () => player.navigateTo(
+                'albumDetail',
+                id: album.id,
+                title: album.name,
+                meta: album,
+              ),
               onPlay: () async {
                 try {
                   final (_, songs) = await _core.getAlbum(album.id);
@@ -462,8 +481,9 @@ class _SearchViewState extends State<SearchView> {
 
   Widget _buildArtistResults(PlayerProvider player) {
     if (_artistResults.isEmpty) {
-      return const Center(
-        child: Text('未找到匹配歌手', style: TextStyle(color: AppColors.textMuted)),
+      return ContentStateView(
+        icon: Icons.person_off_rounded,
+        title: S.noMatchingArtists,
       );
     }
 
@@ -483,7 +503,12 @@ class _SearchViewState extends State<SearchView> {
           itemBuilder: (ctx, index) {
             final artist = _artistResults[index];
             return InkWell(
-              onTap: () => player.navigateTo('artistDetail', id: artist.id, meta: artist),
+              onTap: () => player.navigateTo(
+                'artistDetail',
+                id: artist.id,
+                title: artist.name,
+                meta: artist,
+              ),
               borderRadius: BorderRadius.circular(16),
               child: Padding(
                 padding: const EdgeInsets.all(8),
@@ -502,13 +527,12 @@ class _SearchViewState extends State<SearchView> {
                           ],
                         ),
                         child: ClipOval(
-                          child: artist.picUrl.isNotEmpty
-                              ? CachedNetworkImage(
-                                  imageUrl: artist.picUrl,
-                                  fit: BoxFit.cover,
-                                  errorWidget: (_, _, _) => Container(color: AppColors.surfaceElevated),
-                                )
-                              : Container(color: AppColors.surfaceElevated),
+                          child: CoverImage(
+                            url: artist.picUrl,
+                            size: 160,
+                            borderRadius: 80,
+                            placeholderIcon: Icons.person_rounded,
+                          ),
                         ),
                       ),
                     ),
@@ -517,7 +541,7 @@ class _SearchViewState extends State<SearchView> {
                       artist.name,
                       maxLines: 1,
                       overflow: TextOverflow.ellipsis,
-                      style: const TextStyle(
+                      style: TextStyle(
                         color: AppColors.textPrimary,
                         fontSize: 13.5,
                         fontWeight: FontWeight.w600,
@@ -556,6 +580,7 @@ class _SearchChipState extends State<_SearchChip> {
 
   @override
   Widget build(BuildContext context) {
+    context.watch<LanguageProvider>();
     return MouseRegion(
       cursor: SystemMouseCursors.click,
       onEnter: (_) => setState(() => _hover = true),
@@ -582,7 +607,11 @@ class _SearchChipState extends State<_SearchChip> {
                 Icon(widget.icon, size: 13.5, color: AppColors.textMuted),
                 const SizedBox(width: 6),
               ] else if (widget.highlightColor != null) ...[
-                Icon(Icons.local_fire_department_rounded, size: 14, color: widget.highlightColor),
+                Icon(
+                  Icons.local_fire_department_rounded,
+                  size: 14,
+                  color: widget.highlightColor,
+                ),
                 const SizedBox(width: 5),
               ],
               Text(

@@ -95,7 +95,13 @@ pub fn normalize_url(url: &str) -> String {
         if let Ok(parsed) = url::Url::parse(trimmed) {
             if let Some(host) = parsed.host_str() {
                 let host_lower = host.to_lowercase();
-                if host_lower.ends_with(".music.126.net") || host_lower == "music.126.net" {
+                // Kuwo CDN also serves https; AVPlayer on macOS blocks
+                // plain http via ATS, so upgrade those hosts too.
+                if host_lower.ends_with(".music.126.net")
+                    || host_lower == "music.126.net"
+                    || host_lower.ends_with(".kuwo.cn")
+                    || host_lower == "kuwo.cn"
+                {
                     return trimmed.replace("http://", "https://");
                 }
             }
@@ -106,7 +112,7 @@ pub fn normalize_url(url: &str) -> String {
 
 pub async fn resolve_kuwo_rid(http_client: &reqwest::Client, rid: &str, quality: &str) -> Option<String> {
     let br = match quality {
-        "flac" | "lossless" | "hires" => "2000kflac",
+        "flac" | "lossless" | "hires" | "999" | "740" => "2000kflac",
         "128" | "128000" | "standard" => "128kmp3",
         _ => "320kmp3",
     };
@@ -203,11 +209,21 @@ async fn try_match_oiapi(
     let encoded_kw = urlencoding::encode(&kw);
 
     let br = match quality {
-        "flac" | "lossless" | "hires" => "1", // flac
+        "flac" | "lossless" | "hires" | "999" | "740" => "1", // flac
         "128" | "128000" | "standard" => "7", // mp3 128k
         _ => "5",                             // mp3 320k
     };
 
+    // oiapi at flac bitrate can return no data for a song that exists
+    // at 320/128 (seen 2026-12-18 Hong Kong: br=1 n=1 empty, br=5
+    // full match), so fall through bitrates instead of giving up.
+    let mut brs = vec![br];
+    for b in ["5", "7"] {
+        if !brs.contains(&b) {
+            brs.push(b);
+        }
+    }
+    for br in brs {
     for n in 1..=5 {
         let api_url = format!("https://oiapi.net/api/Kuwo?msg={encoded_kw}&n={n}&br={br}");
         let Ok(resp) = http_client
@@ -250,7 +266,22 @@ async fn try_match_oiapi(
             .unwrap_or(0);
 
         if is_match(cand_song, cand_singer, cand_time, title, artist, expected_duration_sec) {
-            // Priority 1: resolve genuine studio track via rid with requested quality (320k / flac)
+            // Priority 1: oiapi direct url. Re-resolving the rid via
+            // Kuwo nmobi/anti can return a 5-second trial snippet for
+            // copyright-restricted tracks even though oiapi's own url
+            // is the full file (verified 2026-12-18 Hong Kong: direct
+            // 217s/8.68MB, resolved car-bj.kuwo.cn probed=5s). The
+            // old order returned the snippet and discarded the full
+            // direct url, so Dart probing rejected every candidate.
+            if let Some(direct_url) = data.get("url").and_then(|v| v.as_str()) {
+                if !direct_url.is_empty()
+                    && (direct_url.starts_with("http://") || direct_url.starts_with("https://"))
+                {
+                    return Some(normalize_url(direct_url));
+                }
+            }
+
+            // Priority 2: resolve via rid when oiapi gave no direct url
             let rid_val = data.get("id").or_else(|| data.get("rid"));
             if let Some(rid_str) = rid_val.and_then(|v| {
                 if let Some(num) = v.as_i64() {
@@ -265,16 +296,8 @@ async fn try_match_oiapi(
                     return Some(resolved);
                 }
             }
-
-            // Priority 2: direct audio stream url provided by oiapi
-            if let Some(direct_url) = data.get("url").and_then(|v| v.as_str()) {
-                if !direct_url.is_empty()
-                    && (direct_url.starts_with("http://") || direct_url.starts_with("https://"))
-                {
-                    return Some(normalize_url(direct_url));
-                }
-            }
         }
+    }
     }
 
     None
@@ -365,7 +388,7 @@ async fn try_match_outer_cdn(http_client: &reqwest::Client, id: i64) -> Option<S
     None
 }
 
-async fn try_match_gdstudio(http_client: &reqwest::Client, id: i64, quality: &str) -> Option<String> {
+pub async fn try_match_gdstudio(http_client: &reqwest::Client, id: i64, quality: &str) -> Option<String> {
     let br = if quality.ends_with("000") {
         &quality[..quality.len() - 3]
     } else {
@@ -379,7 +402,7 @@ async fn try_match_gdstudio(http_client: &reqwest::Client, id: i64, quality: &st
             "User-Agent",
             "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36",
         )
-        .timeout(std::time::Duration::from_secs(3))
+        .timeout(std::time::Duration::from_secs(5))
         .send()
         .await
         .ok()?;
@@ -392,10 +415,15 @@ async fn try_match_gdstudio(http_client: &reqwest::Client, id: i64, quality: &st
     let text_trimmed = text.trim();
 
     if let Ok(json) = serde_json::from_str::<Value>(text_trimmed) {
-        if let Some(url_str) = json.get("url").and_then(|v| v.as_str()) {
-            if !url_str.is_empty() {
-                return Some(normalize_url(url_str));
-            }
+        // Original Swift source prefers proxyUrl when present.
+        let proxy = json.get("proxyUrl").and_then(|v| v.as_str()).unwrap_or("");
+        let url_str = if !proxy.is_empty() {
+            proxy
+        } else {
+            json.get("url").and_then(|v| v.as_str()).unwrap_or("")
+        };
+        if url_str.starts_with("http://") || url_str.starts_with("https://") {
+            return Some(normalize_url(url_str));
         }
     }
 
@@ -412,31 +440,29 @@ pub async fn match_unblock_url(
     expected_duration_sec: i64,
     quality: &str,
 ) -> Option<String> {
-    // 1. Precision match via high-quality multi-source resolver (oiapi.net + anti-cover + duration check)
-    if !title.is_empty() {
-        if let Some(url) = try_match_oiapi(http_client, title, artist, expected_duration_sec, quality).await {
-            return Some(url);
-        }
-    }
-
-    // 2. Direct search match on Kuwo with strict anti-cover filter
-    if !title.is_empty() {
-        if let Some(url) = try_match_kuwo_search(http_client, title, artist, expected_duration_sec, quality).await {
-            return Some(url);
-        }
-    }
-
-    // 3. Check official NetEase outer CDN 302 redirect
-    if let Some(url) = try_match_outer_cdn(http_client, id).await {
-        return Some(url);
-    }
-
-    // 4. GDStudio direct fallback (if responsive)
+    // Order mirrors the original Swift app: its default (and usually only)
+    // unblock source is GD direct by song id, tried first. The strict
+    // Kuwo title/artist/duration matching below rejects many legitimate
+    // songs (live versions, title variants, negative keywords in the
+    // original title), so it must not gate the GD lookup.
+    // 1. GDStudio direct by id (original app's default source)
     if let Some(url) = try_match_gdstudio(http_client, id, quality).await {
         return Some(url);
     }
 
-    None
+    // 2-4. oiapi / Kuwo search / outer CDN in PARALLEL: serially they
+    // took 30s+ on a miss (oiapi alone loops n=1..=5), exceeding the
+    // Dart client's timeout so a found URL was discarded unseen.
+    // Priority on completion: oiapi > kuwo > outer.
+    if title.is_empty() {
+        return try_match_outer_cdn(http_client, id).await;
+    }
+    let (oiapi, kuwo, outer) = tokio::join!(
+        try_match_oiapi(http_client, title, artist, expected_duration_sec, quality),
+        try_match_kuwo_search(http_client, title, artist, expected_duration_sec, quality),
+        try_match_outer_cdn(http_client, id),
+    );
+    oiapi.or(kuwo).or(outer)
 }
 
 #[cfg(test)]

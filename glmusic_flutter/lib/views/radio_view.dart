@@ -1,12 +1,14 @@
 import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
-import 'package:cached_network_image/cached_network_image.dart';
+import '../components/hover_play_card.dart';
+import '../components/shared_ui.dart';
 import '../models/app_theme.dart';
 import '../models/music.dart';
 import '../providers/player_provider.dart';
 import '../providers/theme_provider.dart';
 import '../services/rust_core_service.dart';
-import '../components/hover_play_card.dart';
+import '../l10n/app_strings.dart';
+import '../providers/language_provider.dart';
 
 class RadioView extends StatefulWidget {
   const RadioView({super.key});
@@ -20,6 +22,7 @@ class _RadioViewState extends State<RadioView> {
   List<BannerItem> _banners = [];
   List<Playlist> _radios = [];
   bool _isLoading = true;
+  bool _hasError = false;
 
   @override
   void initState() {
@@ -28,7 +31,22 @@ class _RadioViewState extends State<RadioView> {
   }
 
   Future<void> _loadRadio() async {
-    setState(() => _isLoading = true);
+    final cachedBanners = _core.cache.getSync<List<BannerItem>>('dj_banners');
+    final cachedRadios = _core.cache.getSync<List<Playlist>>('dj_recommend');
+    if (cachedBanners != null && cachedRadios != null) {
+      setState(() {
+        _banners = cachedBanners;
+        _radios = cachedRadios;
+        _isLoading = false;
+        _hasError = false;
+      });
+      return;
+    }
+
+    setState(() {
+      _isLoading = true;
+      _hasError = false;
+    });
     try {
       final results = await Future.wait([
         _core.getDjBanners(),
@@ -43,29 +61,48 @@ class _RadioViewState extends State<RadioView> {
         });
       }
     } catch (_) {
-      if (mounted) setState(() => _isLoading = false);
+      if (mounted) {
+        setState(() {
+          _isLoading = false;
+          _hasError = _radios.isEmpty && _banners.isEmpty;
+        });
+      }
     }
   }
 
   @override
   Widget build(BuildContext context) {
-    final theme = context.watch<ThemeProvider>();
+    context.watch<LanguageProvider>();
+    final accent = context.select<ThemeProvider, Color>((t) => t.primaryColor);
     final player = context.read<PlayerProvider>();
 
     if (_isLoading) {
-      return Center(
-        child: CircularProgressIndicator(
-          strokeWidth: 2.2,
-          valueColor: AlwaysStoppedAnimation<Color>(theme.primaryColor),
+      return const Padding(
+        padding: EdgeInsets.fromLTRB(32, 2, 32, 0),
+        child: Column(
+          children: [
+            ShimmerBox(height: 164, borderRadius: 16),
+            SizedBox(height: 28),
+            PlaylistGridSkeleton(itemCount: 10),
+          ],
         ),
       );
     }
 
+    if (_hasError) {
+      return ContentStateView(
+        icon: Icons.podcasts_rounded,
+        title: S.radioLoadFailed,
+        actionLabel: S.retry,
+        onAction: _loadRadio,
+      );
+    }
+
     return ListView(
-      padding: const EdgeInsets.fromLTRB(32, 20, 32, 120),
+      padding: const EdgeInsets.fromLTRB(32, 2, 32, 120),
       children: [
-        const Text(
-          '广播电台',
+        Text(
+          S.radio,
           style: TextStyle(
             color: AppColors.textPrimary,
             fontSize: 28,
@@ -74,12 +111,11 @@ class _RadioViewState extends State<RadioView> {
           ),
         ),
         const SizedBox(height: 4),
-        const Text(
-          '播客、声景与精选声音频道',
+        Text(
+          S.radioSubtitle,
           style: TextStyle(color: AppColors.textMuted, fontSize: 13),
         ),
         const SizedBox(height: 22),
-
         if (_banners.isNotEmpty) ...[
           SizedBox(
             height: 164,
@@ -100,15 +136,24 @@ class _RadioViewState extends State<RadioView> {
                     child: Stack(
                       fit: StackFit.expand,
                       children: [
-                        CachedNetworkImage(imageUrl: b.imageUrl, fit: BoxFit.cover),
+                        CoverImage(
+                          url: b.imageUrl,
+                          size: 390,
+                          height: 164,
+                          borderRadius: 16,
+                          showBorder: false,
+                        ),
                         Positioned(
                           right: 10,
                           bottom: 10,
                           child: Container(
-                            padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 3),
+                            padding: const EdgeInsets.symmetric(
+                              horizontal: 8,
+                              vertical: 3,
+                            ),
                             decoration: BoxDecoration(
-                              color: theme.primaryColor,
-                              borderRadius: BorderRadius.circular(6),
+                              color: accent,
+                              borderRadius: BorderRadius.circular(99),
                             ),
                             child: Text(
                               b.typeTitle,
@@ -129,9 +174,8 @@ class _RadioViewState extends State<RadioView> {
           ),
           const SizedBox(height: 30),
         ],
-
-        const Text(
-          '精选推荐电台',
+        Text(
+          S.featuredRadio,
           style: TextStyle(
             color: AppColors.textPrimary,
             fontSize: 18,
@@ -139,10 +183,10 @@ class _RadioViewState extends State<RadioView> {
           ),
         ),
         const SizedBox(height: 16),
-
         LayoutBuilder(
           builder: (context, constraints) {
-            final crossAxisCount = (constraints.maxWidth / 172).floor().clamp(4, 6);
+            final crossAxisCount =
+                (constraints.maxWidth / 172).floor().clamp(4, 6);
 
             return GridView.builder(
               shrinkWrap: true,
@@ -161,8 +205,18 @@ class _RadioViewState extends State<RadioView> {
                   subtitle: radio.description,
                   imageUrl: radio.coverImgUrl,
                   playCount: radio.playCount,
-                  onTap: () => player.navigateTo('playlistDetail', id: radio.id, meta: radio),
-                  onPlay: () => player.navigateTo('playlistDetail', id: radio.id, meta: radio),
+                  onTap: () => player.navigateTo(
+                    'playlistDetail',
+                    id: radio.id,
+                    title: radio.name,
+                    meta: radio,
+                  ),
+                  onPlay: () => player.navigateTo(
+                    'playlistDetail',
+                    id: radio.id,
+                    title: radio.name,
+                    meta: radio,
+                  ),
                 );
               },
             );

@@ -1,13 +1,16 @@
-import 'dart:ui';
 import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
-import 'package:cached_network_image/cached_network_image.dart';
+
+import '../components/shared_ui.dart';
+import '../components/song_row.dart';
 import '../models/app_theme.dart';
 import '../models/music.dart';
+import '../providers/download_provider.dart';
 import '../providers/player_provider.dart';
 import '../providers/theme_provider.dart';
 import '../services/rust_core_service.dart';
-import '../components/song_row.dart';
+import '../l10n/app_strings.dart';
+import '../providers/language_provider.dart';
 
 class PlaylistDetailView extends StatefulWidget {
   final int playlistId;
@@ -25,9 +28,13 @@ class PlaylistDetailView extends StatefulWidget {
 
 class _PlaylistDetailViewState extends State<PlaylistDetailView> {
   final RustCoreService _core = RustCoreService();
+  final TextEditingController _filterCtrl = TextEditingController();
+
   Playlist? _playlist;
   List<Song> _songs = [];
+  String _filterQuery = '';
   bool _isLoading = true;
+  bool _hasError = false;
 
   @override
   void initState() {
@@ -36,8 +43,30 @@ class _PlaylistDetailViewState extends State<PlaylistDetailView> {
     _loadPlaylistDetail();
   }
 
+  @override
+  void dispose() {
+    _filterCtrl.dispose();
+    super.dispose();
+  }
+
   Future<void> _loadPlaylistDetail() async {
-    setState(() => _isLoading = true);
+    final cached = _core.cache.getSync<(Playlist, List<Song>)>(
+      'playlist_detail_${widget.playlistId}',
+    );
+    if (cached != null) {
+      setState(() {
+        _playlist = cached.$1;
+        _songs = cached.$2;
+        _isLoading = false;
+        _hasError = false;
+      });
+      return;
+    }
+
+    setState(() {
+      _isLoading = true;
+      _hasError = false;
+    });
     try {
       final (pl, songs) = await _core.getPlaylistDetail(widget.playlistId);
       if (mounted) {
@@ -48,259 +77,135 @@ class _PlaylistDetailViewState extends State<PlaylistDetailView> {
         });
       }
     } catch (_) {
-      if (mounted) setState(() => _isLoading = false);
+      if (mounted) {
+        setState(() {
+          _isLoading = false;
+          _hasError = _songs.isEmpty;
+        });
+      }
     }
+  }
+
+  List<Song> get _filteredSongs {
+    final q = _filterQuery.trim().toLowerCase();
+    if (q.isEmpty) return _songs;
+    return _songs
+        .where(
+          (s) =>
+              s.name.toLowerCase().contains(q) ||
+              s.artistText.toLowerCase().contains(q) ||
+              s.album.name.toLowerCase().contains(q),
+        )
+        .toList();
   }
 
   @override
   Widget build(BuildContext context) {
-    final theme = context.watch<ThemeProvider>();
-    final player = context.watch<PlayerProvider>();
+    context.watch<LanguageProvider>();
+    final accent = context.select<ThemeProvider, Color>((t) => t.primaryColor);
+    final player = context.read<PlayerProvider>();
 
     if (_isLoading && _songs.isEmpty) {
-      return Center(
-        child: CircularProgressIndicator(
-          strokeWidth: 2.2,
-          valueColor: AlwaysStoppedAnimation<Color>(theme.primaryColor),
+      return const Padding(
+        padding: EdgeInsets.fromLTRB(32, 2, 32, 0),
+        child: Column(
+          children: [
+            ShimmerBox(height: 220, borderRadius: 22),
+            SizedBox(height: 24),
+            SongListSkeleton(itemCount: 8),
+          ],
         ),
+      );
+    }
+
+    if (_hasError && _songs.isEmpty) {
+      return ContentStateView(
+        icon: Icons.queue_music_rounded,
+        title: S.playlistLoadFailed,
+        actionLabel: S.retry,
+        onAction: _loadPlaylistDetail,
       );
     }
 
     final pl = _playlist ?? widget.initialPlaylist;
     final coverUrl = pl?.coverImgUrl ?? '';
+    final displayed = _filteredSongs;
 
-    return ListView(
-      padding: const EdgeInsets.fromLTRB(32, 20, 32, 120),
+    // Fixed header: hero card + list header stay put, only the
+    // song list below scrolls (matches the native detail pages).
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
       children: [
-        // Editorial Atmospheric Hero Card
-        ClipRRect(
-          borderRadius: BorderRadius.circular(22),
-          child: Stack(
+        Padding(
+          padding: const EdgeInsets.fromLTRB(32, 2, 32, 0),
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
             children: [
-              if (coverUrl.isNotEmpty)
-                Positioned.fill(
-                  child: Opacity(
-                    opacity: 0.25,
-                    child: ImageFiltered(
-                      imageFilter: ImageFilter.blur(sigmaX: 48, sigmaY: 48),
-                      child: CachedNetworkImage(imageUrl: coverUrl, fit: BoxFit.cover),
-                    ),
-                  ),
-                ),
-              Container(
-                padding: const EdgeInsets.all(26),
-                decoration: BoxDecoration(
-                  gradient: LinearGradient(
-                    begin: Alignment.topLeft,
-                    end: Alignment.bottomRight,
-                    colors: [
-                      Colors.white.withValues(alpha: 0.06),
-                      Colors.black.withValues(alpha: 0.35),
-                    ],
-                  ),
-                  borderRadius: BorderRadius.circular(22),
-                  border: Border.all(color: AppColors.borderSubtle, width: 0.8),
-                ),
-                child: Row(
-                  crossAxisAlignment: CrossAxisAlignment.center,
-                  children: [
-                    // Cover Art with deep elevation
-                    Container(
-                      width: 186,
-                      height: 186,
-                      decoration: BoxDecoration(
-                        borderRadius: BorderRadius.circular(16),
-                        boxShadow: [
-                          BoxShadow(
-                            color: Colors.black.withValues(alpha: 0.45),
-                            blurRadius: 28,
-                            offset: const Offset(0, 12),
-                          ),
-                        ],
+              // Hero Card
+              DetailHeader(
+                coverUrl: coverUrl,
+                eyebrow: 'PLAYLISTS',
+                title: pl?.name ?? S.playlistDetail,
+                description: pl?.description,
+                accent: accent,
+                meta: pl?.trackCount == null
+                    ? null
+                    : Text(
+                        S.playlistSongCount(pl!.trackCount!),
+                        style: TextStyle(
+                          color: AppColors.textMuted,
+                          fontSize: 13,
+                        ),
                       ),
-                      child: ClipRRect(
-                        borderRadius: BorderRadius.circular(16),
-                        child: coverUrl.isNotEmpty
-                            ? CachedNetworkImage(imageUrl: coverUrl, fit: BoxFit.cover)
-                            : Container(
-                                color: AppColors.surfaceElevated,
-                                child: const Icon(Icons.music_note_rounded, size: 60, color: Colors.white24),
-                              ),
+                onPlay: _songs.isEmpty
+                    ? null
+                    : () => player.playSong(
+                        _songs[0],
+                        newQueue: _songs,
+                        index: 0,
                       ),
-                    ),
-
-                    const SizedBox(width: 28),
-
-                    // Metadata & Actions
-                    Expanded(
-                      child: Column(
-                        crossAxisAlignment: CrossAxisAlignment.start,
-                        children: [
-                          Text(
-                            'PLAYLIST',
-                            style: TextStyle(
-                              color: theme.primaryColor,
-                              fontSize: 10.5,
-                              fontWeight: FontWeight.w700,
-                              letterSpacing: 1.4,
-                            ),
-                          ),
-                          const SizedBox(height: 6),
-                          Text(
-                            pl?.name ?? '歌单详情',
-                            style: const TextStyle(
-                              color: AppColors.textPrimary,
-                              fontSize: 26,
-                              fontWeight: FontWeight.w700,
-                              letterSpacing: -0.4,
-                              height: 1.2,
-                            ),
-                            maxLines: 2,
-                            overflow: TextOverflow.ellipsis,
-                          ),
-                          const SizedBox(height: 10),
-
-                          if (pl?.creator != null) ...[
-                            Row(
-                              children: [
-                                if (pl!.creator!['avatarUrl'] != null) ...[
-                                  ClipOval(
-                                    child: CachedNetworkImage(
-                                      imageUrl: pl.creator!['avatarUrl'] as String,
-                                      width: 22,
-                                      height: 22,
-                                      fit: BoxFit.cover,
-                                    ),
-                                  ),
-                                  const SizedBox(width: 8),
-                                ],
-                                Text(
-                                  pl.creator!['nickname'] as String? ?? '',
-                                  style: const TextStyle(
-                                    color: AppColors.textSecondary,
-                                    fontSize: 12.5,
-                                    fontWeight: FontWeight.w500,
-                                  ),
-                                ),
-                                if (pl.trackCount != null) ...[
-                                  const Text('  ·  ', style: TextStyle(color: AppColors.textSubtle)),
-                                  Text(
-                                    '共 ${pl.trackCount} 首歌曲',
-                                    style: const TextStyle(color: AppColors.textMuted, fontSize: 12.5),
-                                  ),
-                                ],
-                              ],
-                            ),
-                            const SizedBox(height: 10),
-                          ],
-
-                          if (pl?.description != null && pl!.description!.isNotEmpty)
-                            Text(
-                              pl.description!,
-                              style: const TextStyle(
-                                color: AppColors.textMuted,
-                                fontSize: 12.5,
-                                height: 1.45,
-                              ),
-                              maxLines: 2,
-                              overflow: TextOverflow.ellipsis,
-                            ),
-
-                          const SizedBox(height: 18),
-
-                          // Primary & Secondary CTAs
-                          Row(
-                            children: [
-                              ElevatedButton.icon(
-                                icon: const Icon(Icons.play_arrow_rounded, size: 20),
-                                label: const Text(
-                                  '播放全部',
-                                  style: TextStyle(fontWeight: FontWeight.w600, fontSize: 13),
-                                ),
-                                style: ElevatedButton.styleFrom(
-                                  backgroundColor: theme.primaryColor,
-                                  foregroundColor: Colors.white,
-                                  padding: const EdgeInsets.symmetric(horizontal: 22, vertical: 12),
-                                  shape: RoundedRectangleBorder(
-                                    borderRadius: BorderRadius.circular(22),
-                                  ),
-                                  elevation: 0,
-                                ),
-                                onPressed: _songs.isEmpty
-                                    ? null
-                                    : () => player.playSong(_songs[0], newQueue: _songs, index: 0),
-                              ),
-                              const SizedBox(width: 12),
-                              OutlinedButton.icon(
-                                icon: const Icon(Icons.shuffle_rounded, size: 17),
-                                label: const Text(
-                                  '随机播放',
-                                  style: TextStyle(fontWeight: FontWeight.w500, fontSize: 13),
-                                ),
-                                style: OutlinedButton.styleFrom(
-                                  backgroundColor: Colors.white.withValues(alpha: 0.06),
-                                  foregroundColor: AppColors.textPrimary,
-                                  side: const BorderSide(color: AppColors.borderLight, width: 0.8),
-                                  padding: const EdgeInsets.symmetric(horizontal: 18, vertical: 12),
-                                  shape: RoundedRectangleBorder(
-                                    borderRadius: BorderRadius.circular(22),
-                                  ),
-                                ),
-                                onPressed: _songs.isEmpty
-                                    ? null
-                                    : () {
-                                        final shuffled = List<Song>.from(_songs)..shuffle();
-                                        player.playSong(shuffled[0], newQueue: shuffled, index: 0);
-                                      },
-                              ),
-                            ],
-                          ),
-                        ],
+                onShuffle: _songs.isEmpty
+                    ? null
+                    : () {
+                        final shuffled = List<Song>.from(_songs)..shuffle();
+                        player.playSong(
+                          shuffled[0],
+                          newQueue: shuffled,
+                          index: 0,
+                        );
+                      },
+                onDownloadAll: _songs.isEmpty
+                    ? null
+                    : () => downloadAllWithFeedback(
+                        context,
+                        _songs,
+                        () => context
+                            .read<DownloadProvider>()
+                            .downloadAll(_songs),
                       ),
-                    ),
-                  ],
-                ),
               ),
+              const SizedBox(height: 22),
+              SongListHeader(showCover: true, showAlbum: true),
             ],
           ),
         ),
-
-        const SizedBox(height: 24),
-
-        // Table Header
-        const Padding(
-          padding: EdgeInsets.symmetric(horizontal: 14, vertical: 8),
-          child: Row(
-            children: [
-              SizedBox(width: 34, child: Text('#', style: TextStyle(color: AppColors.textSubtle, fontSize: 11.5))),
-              SizedBox(width: 58),
-              Expanded(flex: 5, child: Text('歌曲', style: TextStyle(color: AppColors.textSubtle, fontSize: 11.5))),
-              Expanded(flex: 3, child: Text('歌手', style: TextStyle(color: AppColors.textSubtle, fontSize: 11.5))),
-              Expanded(flex: 4, child: Text('专辑', style: TextStyle(color: AppColors.textSubtle, fontSize: 11.5))),
-              SizedBox(
-                width: 96,
-                child: Text('时长', style: TextStyle(color: AppColors.textSubtle, fontSize: 11.5), textAlign: TextAlign.right),
-              ),
-            ],
-          ),
-        ),
-        const Divider(color: AppColors.borderSubtle, height: 1),
-        const SizedBox(height: 6),
-
-        // Song Rows
-        ListView.builder(
-          shrinkWrap: true,
-          physics: const NeverScrollableScrollPhysics(),
-          itemCount: _songs.length,
-          itemBuilder: (ctx, index) {
-            return SongRow(
-              index: index,
-              song: _songs[index],
-              queue: _songs,
-              showAlbum: true,
-              showCover: true,
-            );
-          },
+        Expanded(
+          child: displayed.isEmpty
+              ? ContentStateView(
+                  icon: Icons.search_off_rounded,
+                  title: S.noMatchingSongsInList,
+                )
+              : ListView.builder(
+                  padding: const EdgeInsets.fromLTRB(32, 0, 32, 120),
+                  itemCount: displayed.length,
+                  itemBuilder: (ctx, index) => SongRow(
+                    index: index,
+                    song: displayed[index],
+                    queue: displayed,
+                    showAlbum: true,
+                    showCover: true,
+                  ),
+                ),
         ),
       ],
     );

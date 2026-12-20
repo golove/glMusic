@@ -4,7 +4,7 @@ use tokio::sync::RwLock;
 use directories::ProjectDirs;
 use ncm_api_rs::{create_client, ApiClient, Query};
 use serde_json::{json, Value};
-use crate::unblock::{match_unblock_url, normalize_url};
+use crate::unblock::{match_unblock_url, normalize_url, try_match_gdstudio};
 
 pub struct NcmService {
     client: Arc<RwLock<ApiClient>>,
@@ -105,9 +105,21 @@ impl NcmService {
     ) -> Result<Value, String> {
         let client = self.client.read().await;
         let ids_param = format!("[{}]", id);
-        let query = Query::new()
-            .param("ids", &ids_param)
-            .param("level", level);
+        // Mirror the original Swift songUrlV1: encodeType=flac always,
+        // immerseType for sky. Without encodeType some lossless/hires
+        // requests come back empty.
+        let query = if level == "sky" {
+            Query::new()
+                .param("ids", &ids_param)
+                .param("level", level)
+                .param("encodeType", "flac")
+                .param("immerseType", "c51")
+        } else {
+            Query::new()
+                .param("ids", &ids_param)
+                .param("level", level)
+                .param("encodeType", "flac")
+        };
 
         let resp_result = client.song_url_v1(&query).await;
         let mut final_url: Option<String> = None;
@@ -119,12 +131,32 @@ impl NcmService {
                 if let Some(first) = data_list.first() {
                     let raw_url = first.get("url").and_then(|u| u.as_str()).unwrap_or("");
                     let free_trial = first.get("freeTrialInfo").is_some() && !first.get("freeTrialInfo").unwrap().is_null();
+                    // remainTime can arrive as a float; as_i64 would
+                    // silently read it as 0 and miss the trial.
                     let remain_time = first.get("freeTimeTrialPrivilege")
                         .and_then(|p| p.get("remainTime"))
-                        .and_then(|r| r.as_i64())
-                        .unwrap_or(0);
+                        .and_then(|r| r.as_f64())
+                        .unwrap_or(0.0);
+                    // Returned audio length (ms) far below the song
+                    // duration also means a snippet, even when the
+                    // trial fields are absent.
+                    let audio_ms = first.get("time").and_then(|t| t.as_i64()).unwrap_or(0);
+                    let dur_hint = duration_hint.unwrap_or(0);
+                    let short_audio = dur_hint > 60
+                        && audio_ms > 0
+                        && (audio_ms as f64) < (dur_hint as f64) * 1000.0 * 0.5;
 
-                    let is_snippet = (remain_time > 0) || free_trial || raw_url.is_empty();
+                    let is_snippet = (remain_time > 0.0) || free_trial || short_audio || raw_url.is_empty();
+                    eprintln!(
+                        "[glmusic-core] song_url id={} level={} raw_host={} remain={} free_trial={} audio_ms={} snippet={}",
+                        id,
+                        level,
+                        raw_url.split('/').nth(2).unwrap_or(""),
+                        remain_time,
+                        free_trial,
+                        audio_ms,
+                        is_snippet
+                    );
                     if !is_snippet && !raw_url.is_empty() {
                         final_url = Some(normalize_url(raw_url));
                     }
@@ -166,7 +198,23 @@ impl NcmService {
                 }
             }
 
-            if let Some(unblocked) = match_unblock_url(&self.http, id, &title, &artist, dur_sec, "320").await {
+            // Original Swift maps level -> unblock quality and retries at
+            // 320 when the requested quality has no match.
+            let target_quality = match level {
+                "standard" => "128",
+                "lossless" => "flac",
+                "hires" | "jyeffect" | "sky" | "jymaster" => "999",
+                _ => "320",
+            };
+            let mut unblocked =
+                match_unblock_url(&self.http, id, &title, &artist, dur_sec, target_quality).await;
+            if unblocked.is_none() && target_quality != "320" {
+                // Retry only GD at 320 (the Swift fallback); rerunning
+                // the whole oiapi/kuwo chain doubled latency past the
+                // Dart timeout.
+                unblocked = try_match_gdstudio(&self.http, id, "320").await;
+            }
+            if let Some(unblocked) = unblocked {
                 final_url = Some(unblocked);
             }
         }
@@ -179,9 +227,26 @@ impl NcmService {
             if let Ok(fallback_resp) = client.song_url(&fallback_q).await {
                 if let Some(data_list) = fallback_resp.body.get("data").and_then(|d| d.as_array()) {
                     if let Some(first) = data_list.first() {
-                        if let Some(url_str) = first.get("url").and_then(|u| u.as_str()) {
-                            if !url_str.is_empty() {
-                                final_url = Some(normalize_url(url_str));
+                        // The legacy endpoint can also return a trial
+                        // snippet; accepting it unchecked (and then
+                        // stripping the trial fields in the response
+                        // below) made snippets undetectable in Dart.
+                        let fb_free_trial = first.get("freeTrialInfo").is_some()
+                            && !first.get("freeTrialInfo").unwrap().is_null();
+                        let fb_remain = first.get("freeTimeTrialPrivilege")
+                            .and_then(|p| p.get("remainTime"))
+                            .and_then(|r| r.as_f64())
+                            .unwrap_or(0.0);
+                        let fb_audio_ms = first.get("time").and_then(|t| t.as_i64()).unwrap_or(0);
+                        let dur_hint = duration_hint.unwrap_or(0);
+                        let fb_short = dur_hint > 60
+                            && fb_audio_ms > 0
+                            && (fb_audio_ms as f64) < (dur_hint as f64) * 1000.0 * 0.5;
+                        if !fb_free_trial && fb_remain <= 0.0 && !fb_short {
+                            if let Some(url_str) = first.get("url").and_then(|u| u.as_str()) {
+                                if !url_str.is_empty() {
+                                    final_url = Some(normalize_url(url_str));
+                                }
                             }
                         }
                     }
@@ -280,6 +345,23 @@ impl NcmService {
         Ok(resp.body)
     }
 
+    /// 私人 FM:拉一批推荐歌曲(需登录),响应 data 为歌曲数组。
+    /// 每次调用返回新的一批,前端接近队尾时反复调用续拉。
+    pub async fn personal_fm(&self) -> Result<Value, String> {
+        let client = self.client.read().await;
+        let query = Query::new();
+        let resp = client.personal_fm(&query).await.map_err(|e| e.to_string())?;
+        Ok(resp.body)
+    }
+
+    /// 私人 FM 不喜欢:把歌曲丢进垃圾桶,减少此类推荐(需登录)。
+    pub async fn fm_trash(&self, id: i64) -> Result<Value, String> {
+        let client = self.client.read().await;
+        let query = Query::new().param("id", &id.to_string());
+        let resp = client.fm_trash(&query).await.map_err(|e| e.to_string())?;
+        Ok(resp.body)
+    }
+
     pub async fn top_artists(&self, limit: i64) -> Result<Value, String> {
         let client = self.client.read().await;
         let query = Query::new().param("limit", &limit.to_string());
@@ -368,23 +450,38 @@ impl NcmService {
 
     pub async fn login_qr_key(&self) -> Result<Value, String> {
         let client = self.client.read().await;
-        let query = Query::new();
+        // timestamp defeats upstream caching of the QR key/check
+        // endpoints (same reason the JS API docs require it).
+        let ts = std::time::SystemTime::now()
+            .duration_since(std::time::UNIX_EPOCH)
+            .map(|d| d.as_millis().to_string())
+            .unwrap_or_default();
+        let query = Query::new().param("timestamp", &ts);
         let resp = client.login_qr_key(&query).await.map_err(|e| e.to_string())?;
         Ok(resp.body)
     }
 
     pub async fn login_qr_create(&self, key: &str) -> Result<Value, String> {
         let client = self.client.read().await;
+        let ts = std::time::SystemTime::now()
+            .duration_since(std::time::UNIX_EPOCH)
+            .map(|d| d.as_millis().to_string())
+            .unwrap_or_default();
         let query = Query::new()
             .param("key", key)
-            .param("qrimg", "true");
+            .param("qrimg", "true")
+            .param("timestamp", &ts);
         let resp = client.login_qr_create(&query).await.map_err(|e| e.to_string())?;
         Ok(resp.body)
     }
 
     pub async fn login_qr_check(&self, key: &str) -> Result<Value, String> {
         let client = self.client.read().await;
-        let query = Query::new().param("key", key);
+        let ts = std::time::SystemTime::now()
+            .duration_since(std::time::UNIX_EPOCH)
+            .map(|d| d.as_millis().to_string())
+            .unwrap_or_default();
+        let query = Query::new().param("key", key).param("timestamp", &ts);
         let resp = client.login_qr_check(&query).await.map_err(|e| e.to_string())?;
 
         let code = resp.body.get("code").and_then(|c| c.as_i64()).unwrap_or(0);
@@ -398,9 +495,35 @@ impl NcmService {
                 String::new()
             };
 
-            if !cookie_str.is_empty() {
+            // resp.cookie entries can carry attributes (Path=/,
+            // Expires=...); persisting those verbatim can poison the
+            // Cookie header on later requests. Keep name=value pairs
+            // only, like the Swift client storing the raw cookie string
+            // returned in the body.
+            let cleaned = cookie_str
+                .split(';')
+                .map(|s| s.trim())
+                .filter(|s| {
+                    let lower = s.to_lowercase();
+                    s.contains('=')
+                        && !lower.starts_with("path=")
+                        && !lower.starts_with("expires=")
+                        && !lower.starts_with("domain=")
+                        && !lower.starts_with("max-age=")
+                        && !lower.starts_with("samesite=")
+                })
+                .collect::<Vec<_>>()
+                .join("; ");
+            eprintln!(
+                "[glmusic-core] qr 803 cookie_len={} cleaned_len={}",
+                cookie_str.len(),
+                cleaned.len()
+            );
+            if !cleaned.is_empty() {
                 drop(client);
-                let _ = self.save_cookie(&cookie_str).await;
+                if let Err(e) = self.save_cookie(&cleaned).await {
+                    eprintln!("[glmusic-core] save_cookie failed: {}", e);
+                }
             }
         }
 

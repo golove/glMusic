@@ -92,7 +92,8 @@ async fn main() {
 
     let app = Router::new()
         // Health check
-        .route("/api/ping", get(|| async { Json(json!({ "status": "ok", "version": "0.1.0" })) }))
+        .route("/api/ping", get(|| async { Json(json!({ "status": "ok", "version": "0.2.1-20261218" })) }))
+        .route("/api/shutdown", post(handle_shutdown))
         // Search
         .route("/api/search", get(handle_search))
         .route("/api/search/hot", get(handle_search_hot))
@@ -105,6 +106,9 @@ async fn main() {
         .route("/api/personalized", get(handle_personalized))
         .route("/api/personalized/newsong", get(handle_personalized_newsong))
         .route("/api/recommend/songs", get(handle_recommend_songs))
+        // Personal FM (login required)
+        .route("/api/personal_fm", get(handle_personal_fm))
+        .route("/api/fm_trash", post(handle_fm_trash))
         // Playlists & Charts
         .route("/api/playlist/detail", get(handle_playlist_detail))
         .route("/api/playlist/tracks", get(handle_playlist_tracks))
@@ -155,6 +159,16 @@ async fn main() {
     };
 
     axum::serve(listener, app).await.unwrap();
+}
+
+async fn handle_shutdown() -> Json<Value> {
+    // Let the Flutter app replace a stale core binary: respond first,
+    // then exit so the port frees for the freshly built core.
+    tokio::spawn(async {
+        tokio::time::sleep(std::time::Duration::from_millis(150)).await;
+        std::process::exit(0);
+    });
+    Json(json!({ "status": "shutting_down" }))
 }
 
 async fn handle_search(
@@ -231,6 +245,21 @@ async fn handle_personalized_newsong(
 
 async fn handle_recommend_songs(State(ncm): State<AppState>) -> Result<Json<Value>, (StatusCode, String)> {
     ncm.recommend_songs().await
+        .map(Json)
+        .map_err(|e| (StatusCode::INTERNAL_SERVER_ERROR, e))
+}
+
+async fn handle_personal_fm(State(ncm): State<AppState>) -> Result<Json<Value>, (StatusCode, String)> {
+    ncm.personal_fm().await
+        .map(Json)
+        .map_err(|e| (StatusCode::INTERNAL_SERVER_ERROR, e))
+}
+
+async fn handle_fm_trash(
+    State(ncm): State<AppState>,
+    Query(q): Query<IdQuery>,
+) -> Result<Json<Value>, (StatusCode, String)> {
+    ncm.fm_trash(q.id).await
         .map(Json)
         .map_err(|e| (StatusCode::INTERNAL_SERVER_ERROR, e))
 }

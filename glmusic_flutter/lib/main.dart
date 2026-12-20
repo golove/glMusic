@@ -6,28 +6,38 @@ import 'package:window_manager/window_manager.dart';
 
 import 'models/app_theme.dart';
 import 'models/music.dart';
+import 'providers/custom_playlist_provider.dart';
+import 'providers/download_provider.dart';
+import 'providers/source_settings_provider.dart';
+import 'providers/language_provider.dart';
+import 'providers/lyrics_style_provider.dart';
 import 'providers/player_provider.dart';
+import 'providers/sleep_timer_provider.dart';
 import 'providers/theme_provider.dart';
 import 'services/rust_core_service.dart';
 
-import 'components/night_bokeh_background.dart';
-import 'components/title_bar.dart';
-import 'components/sidebar.dart';
-import 'components/player_bar.dart';
 import 'components/lyrics_overlay.dart';
+import 'components/night_bokeh_background.dart';
+import 'components/player_bar.dart';
 import 'components/queue_drawer.dart';
+import 'components/sidebar.dart';
 
-import 'views/home_view.dart';
-import 'views/daily_recommend_view.dart';
-import 'views/playlist_square_view.dart';
-import 'views/browse_view.dart';
-import 'views/radio_view.dart';
-import 'views/search_view.dart';
-import 'views/playlist_detail_view.dart';
 import 'views/album_detail_view.dart';
 import 'views/artist_detail_view.dart';
-import 'views/history_view.dart';
+import 'views/browse_view.dart';
+import 'views/custom_playlist_detail_view.dart';
+import 'views/downloads_view.dart';
+import 'views/source_settings_view.dart';
+import 'views/library_views.dart';
+import 'views/daily_recommend_view.dart';
 import 'views/favorites_view.dart';
+import 'views/history_view.dart';
+import 'views/home_view.dart';
+import 'views/personal_fm_view.dart';
+import 'views/playlist_detail_view.dart';
+import 'views/playlist_square_view.dart';
+import 'views/radio_view.dart';
+import 'views/search_view.dart';
 
 class AppHttpOverrides extends HttpOverrides {
   @override
@@ -43,11 +53,9 @@ void main() async {
   HttpOverrides.global = AppHttpOverrides();
   WidgetsFlutterBinding.ensureInitialized();
 
-  // Limit in-memory image cache to avoid memory bloat
-  PaintingBinding.instance.imageCache.maximumSizeBytes = 128 * 1024 * 1024;
-  PaintingBinding.instance.imageCache.maximumSize = 300;
+  PaintingBinding.instance.imageCache.maximumSizeBytes = 64 * 1024 * 1024;
+  PaintingBinding.instance.imageCache.maximumSize = 150;
 
-  // Desktop window configuration
   if (Platform.isWindows || Platform.isMacOS || Platform.isLinux) {
     await windowManager.ensureInitialized();
 
@@ -55,7 +63,7 @@ void main() async {
       size: Size(1220, 800),
       minimumSize: Size(1000, 660),
       center: true,
-      backgroundColor: Colors.transparent,
+      backgroundColor: Color(0xFF161616),
       skipTaskbar: false,
       titleBarStyle: TitleBarStyle.hidden,
       title: 'glMusic',
@@ -67,13 +75,29 @@ void main() async {
     });
   }
 
-  // Initialize Rust backend service and wait until ready
-  await RustCoreService().init();
+  // Never block first frame on the Rust core: if it is slow to start
+  // (port busy, binary missing, ping hanging) the window would show
+  // blank/unresponsive. Give it a short head start, then run the app
+  // anyway; init keeps going in the background and API errors are
+  // not cached, so views recover once the core is up.
+  try {
+    await RustCoreService()
+        .init()
+        .timeout(const Duration(seconds: 4));
+  } catch (_) {
+    // Core still starting in background; do not block UI.
+  }
 
   runApp(
     MultiProvider(
       providers: [
+        ChangeNotifierProvider(create: (_) => LanguageProvider()),
         ChangeNotifierProvider(create: (_) => ThemeProvider()),
+        ChangeNotifierProvider(create: (_) => LyricsStyleProvider()),
+        ChangeNotifierProvider(create: (_) => CustomPlaylistProvider()),
+        ChangeNotifierProvider(create: (_) => DownloadProvider()),
+        ChangeNotifierProvider(create: (_) => SourceSettingsProvider()),
+        ChangeNotifierProvider(create: (_) => SleepTimerProvider()),
         ChangeNotifierProvider(create: (_) => PlayerProvider()),
       ],
       child: const GLMusicApp(),
@@ -86,21 +110,42 @@ class GLMusicApp extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    context.watch<LanguageProvider>();
     final theme = context.watch<ThemeProvider>();
 
     return MaterialApp(
       title: 'glMusic',
       debugShowCheckedModeBanner: false,
       theme: ThemeData(
-        brightness: Brightness.dark,
+        brightness: theme.isLight ? Brightness.light : Brightness.dark,
         scaffoldBackgroundColor: AppColors.canvas,
         primaryColor: theme.primaryColor,
-        colorScheme: ColorScheme.dark(
-          primary: theme.primaryColor,
-          secondary: theme.secondaryColor,
-          surface: AppColors.surface,
-        ),
-        fontFamily: Platform.isWindows ? 'Microsoft YaHei' : 'PingFang SC',
+        colorScheme: theme.isLight
+            ? ColorScheme.light(
+                primary: theme.primaryColor,
+                secondary: theme.secondaryColor,
+                surface: AppColors.surface,
+              )
+            : ColorScheme.dark(
+                primary: theme.primaryColor,
+                secondary: theme.secondaryColor,
+                surface: AppColors.surface,
+              ),
+        // Per-platform CJK fonts with fallbacks so Windows/Linux render
+        // Chinese consistently instead of falling back to a default face.
+        fontFamily: Platform.isWindows
+            ? 'Microsoft YaHei UI'
+            : Platform.isLinux
+                ? 'Noto Sans CJK SC'
+                : 'PingFang SC',
+        fontFamilyFallback: const [
+          'PingFang SC',
+          'Microsoft YaHei UI',
+          'Microsoft YaHei',
+          'Noto Sans CJK SC',
+          'Noto Sans SC',
+          'WenQuanYi Micro Hei',
+        ],
         useMaterial3: true,
         splashColor: Colors.white.withValues(alpha: 0.05),
         highlightColor: Colors.white.withValues(alpha: 0.04),
@@ -117,34 +162,69 @@ class GLMusicApp extends StatelessWidget {
           thickness: WidgetStateProperty.all(5),
         ),
       ),
+      // macOS accessibility bridge (AXTree) crashes this app when the
+      // semantics tree churns (menu/dialog pops, window resize). The app
+      // does not rely on VoiceOver, so exclude semantics entirely.
+      builder: (context, child) => ExcludeSemantics(child: child!),
       home: const MainShell(),
     );
   }
 }
 
-class MainShell extends StatelessWidget {
+class MainShell extends StatefulWidget {
   const MainShell({super.key});
 
   @override
+  State<MainShell> createState() => _MainShellState();
+}
+
+class _MainShellState extends State<MainShell> {
+  @override
+  void initState() {
+    super.initState();
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (!mounted) return;
+      final player = context.read<PlayerProvider>();
+      final sleepTimer = context.read<SleepTimerProvider>();
+      final style = context.read<LyricsStyleProvider>();
+      player.onTrackNaturalComplete = sleepTimer.handleSongCompleted;
+      player.updateLyricOffsetMs(style.lyricOffsetMs);
+    });
+  }
+
+  @override
   Widget build(BuildContext context) {
-    final player = context.watch<PlayerProvider>();
+    context.watch<LanguageProvider>();
+    // Watch light/dark so the whole shell rebuilds and every AppColors
+    // token re-reads on toggle (many widgets only select accent colour).
+    context.select<ThemeProvider, bool>((t) => t.isLight);
+    final currentNav =
+        context.select<PlayerProvider, NavDestination>((p) => p.currentNav);
+    final player = context.read<PlayerProvider>();
+    final canGoBack = context.select<PlayerProvider, bool>((p) => p.canGoBack);
+    final accent = context.select<ThemeProvider, Color>((t) => t.primaryColor);
 
     return CallbackShortcuts(
       bindings: {
-        // Space -> Toggle Play / Pause
+        // Space -> Toggle Play / Pause (only when not editing text)
         const SingleActivator(LogicalKeyboardKey.space): () {
           final focus = FocusManager.instance.primaryFocus;
           if (focus == null || focus.context?.widget is! EditableText) {
             player.togglePlayPause();
           }
         },
-        // Cmd/Ctrl + K -> Jump to Search
+        // Cmd/Ctrl + K -> Search
         const SingleActivator(LogicalKeyboardKey.keyK, control: true): () {
           player.navigateTo('search');
         },
         const SingleActivator(LogicalKeyboardKey.keyK, meta: true): () {
           player.navigateTo('search');
         },
+        // Cmd/Ctrl + [ -> Navigate Back
+        const SingleActivator(LogicalKeyboardKey.bracketLeft, control: true):
+            player.navigateBack,
+        const SingleActivator(LogicalKeyboardKey.bracketLeft, meta: true):
+            player.navigateBack,
         // Cmd/Ctrl + Right -> Next Track
         const SingleActivator(LogicalKeyboardKey.arrowRight, control: true):
             player.next,
@@ -189,51 +269,62 @@ class MainShell extends StatelessWidget {
           backgroundColor: Colors.transparent,
           body: Stack(
             children: [
-              // 1. Ambient Obsidian Studio Mesh Background
+              // 1. Static Luminous 8-Spot Night Bokeh Backdrop (0% idle CPU/GPU)
               const Positioned.fill(
                 child: RepaintBoundary(
                   child: NightBokehBackground(),
                 ),
               ),
 
-              // 2. Native Full-Height Split View Layout
-              Row(
+              // 2. Content extends under the frosted sidebar (native
+              // pass-through): sidebar floats above, cards sliding left
+              // blur underneath it, including the bottom footer zone.
+              Stack(
+                clipBehavior: Clip.none,
                 children: [
-                  // Full-Height Translucent Sidebar
-                  const Sidebar(),
-
-                  // Right Main Pane (Glass Header + Scroll Content + Floating Dock)
-                  Expanded(
-                    child: Column(
+                  Positioned.fill(
+                    child: Padding(
+                      padding: const EdgeInsets.only(left: 208),
+                      child: Column(
                       children: [
-                        // Seamless Window Drag Header with Quick Search
-                        const TitleBar(),
-
-                        // Main Canvas + Floating Player Bar + Queue Popover
+                        // No title bar: slim invisible drag strip.
+                        GestureDetector(
+                          behavior: HitTestBehavior.opaque,
+                          onPanStart: (_) =>
+                              windowManager.startDragging(),
+                          child: const SizedBox(height: 20),
+                        ),
                         Expanded(
                           child: Stack(
+                            fit: StackFit.expand,
+                            clipBehavior: Clip.none,
                             children: [
-                              // View Switcher
                               Positioned.fill(
                                 child: AnimatedSwitcher(
-                                  duration: const Duration(milliseconds: 220),
+                                  duration: const Duration(milliseconds: 300),
                                   switchInCurve: Curves.easeOutCubic,
                                   switchOutCurve: Curves.easeInCubic,
                                   child: KeyedSubtree(
                                     key: ValueKey(
-                                      '${player.currentNav.route}_${player.currentNav.id ?? 0}_${player.currentNav.meta is String ? player.currentNav.meta : ""}',
+                                      '${currentNav.route}_${currentNav.id ?? 0}_${currentNav.meta is String ? currentNav.meta : ""}',
                                     ),
-                                    child: _resolveView(player.currentNav),
+                                    child: _resolveView(currentNav),
                                   ),
                                 ),
                               ),
 
-                              // Subtle bottom atmospheric scrim so scrolling content melts cleanly behind the dock
-                              Positioned(
+                              // Subtle bottom atmospheric scrim behind floating capsule
+                              AnimatedPositioned(
+                                duration: const Duration(milliseconds: 380),
+                                curve: currentNav.route == 'personalFm'
+                                    ? Curves.easeInCubic
+                                    : Curves.easeOutCubic,
                                 left: 0,
                                 right: 0,
-                                bottom: 0,
-                                height: 108,
+                                bottom: currentNav.route == 'personalFm'
+                                    ? -96
+                                    : 0,
+                                height: 96,
                                 child: IgnorePointer(
                                   child: DecoratedBox(
                                     decoration: BoxDecoration(
@@ -242,8 +333,10 @@ class MainShell extends StatelessWidget {
                                         end: Alignment.bottomCenter,
                                         colors: [
                                           AppColors.canvas.withValues(alpha: 0.0),
-                                          AppColors.canvas.withValues(alpha: 0.65),
-                                          AppColors.canvas.withValues(alpha: 0.92),
+                                          AppColors.canvas
+                                              .withValues(alpha: 0.62),
+                                          AppColors.canvas
+                                              .withValues(alpha: 0.90),
                                         ],
                                         stops: const [0.0, 0.55, 1.0],
                                       ),
@@ -252,24 +345,78 @@ class MainShell extends StatelessWidget {
                                 ),
                               ),
 
-                              // Liquid Glass Floating Player Console
-                              const Align(
+                              Align(
                                 alignment: Alignment.bottomCenter,
-                                child: PlayerBar(),
+                                child: AnimatedSlide(
+                                  duration:
+                                      const Duration(milliseconds: 380),
+                                  curve: currentNav.route == 'personalFm'
+                                      ? Curves.easeInCubic
+                                      : Curves.easeOutCubic,
+                                  offset: currentNav.route == 'personalFm'
+                                      ? const Offset(0, 1.6)
+                                      : Offset.zero,
+                                  child: AnimatedOpacity(
+                                    duration:
+                                        const Duration(milliseconds: 380),
+                                    opacity: currentNav.route == 'personalFm'
+                                        ? 0
+                                        : 1,
+                                    child: IgnorePointer(
+                                      ignoring:
+                                          currentNav.route == 'personalFm',
+                                      child: const PlayerBar(),
+                                    ),
+                                  ),
+                                ),
                               ),
 
-                              // Queue Drawer Popover
                               const QueueDrawer(),
                             ],
                           ),
                         ),
                       ],
+                      ),
                     ),
                   ),
+                  const Positioned(
+                    left: 0,
+                    top: 0,
+                    bottom: 0,
+                    width: 208,
+                    child: Sidebar(),
+                  ),
+                  // Circular back button floating at the content's
+                  // top-left corner, left of the detail cover
+                  // (native position).
+                  if (canGoBack)
+                    Positioned(
+                      left: 205,
+                      top: 22,
+                      child: MouseRegion(
+                        cursor: SystemMouseCursors.click,
+                        child: GestureDetector(
+                          onTap: player.navigateBack,
+                          child: Container(
+                            width: 30,
+                            height: 30,
+                            decoration: const BoxDecoration(
+                              shape: BoxShape.circle,
+                              color: Colors.transparent,
+                            ),
+                            child: Icon(
+                              Icons.chevron_left_rounded,
+                              size: 20,
+                              color: accent,
+                            ),
+                          ),
+                        ),
+                      ),
+                    ),
                 ],
               ),
 
-              // 3. Fullscreen Immersive Lyrics Overlay
+              // 3. Fullscreen Immersive Fluid Aura Lyrics Theater
               const LyricsOverlay(),
             ],
           ),
@@ -284,6 +431,8 @@ class MainShell extends StatelessWidget {
         return const HomeView();
       case 'daily':
         return const DailyRecommendView();
+      case 'personalFm':
+        return const PersonalFmView();
       case 'playlistSquare':
         return const PlaylistSquareView();
       case 'browse':
@@ -299,6 +448,10 @@ class MainShell extends StatelessWidget {
           playlistId: nav.id ?? 0,
           initialPlaylist: nav.meta is Playlist ? nav.meta as Playlist : null,
         );
+      case 'customPlaylistDetail':
+        return CustomPlaylistDetailView(
+          playlistId: nav.meta is String ? nav.meta as String : '',
+        );
       case 'albumDetail':
         return AlbumDetailView(
           albumId: nav.id ?? 0,
@@ -311,6 +464,14 @@ class MainShell extends StatelessWidget {
         );
       case 'history':
         return const HistoryView();
+      case 'artists':
+        return const ArtistsView();
+      case 'albums':
+        return const AlbumsView();
+      case 'downloads':
+        return const DownloadsView();
+      case 'sourceSettings':
+        return const SourceSettingsView();
       case 'favorites':
         return const FavoritesView();
       default:

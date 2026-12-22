@@ -92,7 +92,7 @@ final class WidgetSyncManager {
         var anchorMoved = false
         if player.isPlaying {
             let anchor = now.addingTimeInterval(-player.currentTime)
-            if let last = lastAnchorStart, abs(anchor.timeIntervalSince(last)) > 2 {
+            if let last = lastAnchorStart, abs(anchor.timeIntervalSince(last)) > 6 {
                 anchorMoved = true
             }
             lastAnchorStart = anchor
@@ -149,7 +149,9 @@ final class WidgetSyncManager {
                 name: track.name,
                 artistsText: track.artistsText,
                 durationText: formatDuration(Double(track.durationMs) / 1000.0),
-                coverFileName: "cover_\(track.id).jpg"
+                coverFileName: "cover_\(track.id).jpg",
+                durationSeconds: Double(track.durationMs) / 1000.0,
+                albumName: track.albumName
             )
         }
     }
@@ -164,7 +166,9 @@ final class WidgetSyncManager {
             name: track.name,
             artistsText: track.artistsText,
             durationText: formatDuration(Double(track.durationMs) / 1000.0),
-            coverFileName: "cover_\(track.id).jpg"
+            coverFileName: "cover_\(track.id).jpg",
+            durationSeconds: Double(track.durationMs) / 1000.0,
+            albumName: track.albumName
         )
     }
 
@@ -205,7 +209,8 @@ final class WidgetSyncManager {
                     WidgetSharedStore.saveCoverImage(image, fileName: fileName)
                 }
             }
-            reloadTimelines(force: true)
+            // No reload for covers: they appear on the next state reload or
+            // precomputed timeline entry. Reloading here burned budget.
         }
     }
 
@@ -233,12 +238,37 @@ final class WidgetSyncManager {
         try? context.save()
     }
 
-    private func reloadTimelines(force: Bool) {
+    // Reload budget discipline (2026-12-21): the system grants roughly
+    // 40-70 timeline reloads a day. One song used to trigger up to 4
+    // (track change, play start, current cover, up-next covers), so an
+    // evening of listening exhausted it and the widget froze on the
+    // placeholder. Now: natural song changes are covered by precomputed
+    // timeline entries in the widget, cover caching never reloads, and
+    // manual/state reloads are coalesced to at most one per 5 seconds.
+    private var reloadCount = 0
+    private var pendingReloadTask: Task<Void, Never>?
+
+    private func reloadTimelines(force: Bool, reason: String = "state") {
         let now = Date()
-        if !force && now.timeIntervalSince(lastTimelineReloadAt) < 15 {
+        let sinceLast = now.timeIntervalSince(lastTimelineReloadAt)
+        if sinceLast >= 5 {
+            performReload(reason: reason)
             return
         }
-        lastTimelineReloadAt = now
+        // Coalesce bursts (track change + play start + cover) into one.
+        pendingReloadTask?.cancel()
+        let delay = 5 - sinceLast
+        pendingReloadTask = Task { [weak self] in
+            try? await Task.sleep(for: .seconds(delay))
+            guard !Task.isCancelled else { return }
+            self?.performReload(reason: reason + "+coalesced")
+        }
+    }
+
+    private func performReload(reason: String) {
+        lastTimelineReloadAt = Date()
+        reloadCount += 1
+        print("[WidgetReload] #\(reloadCount) reason=\(reason)")
         WidgetCenter.shared.reloadAllTimelines()
     }
 

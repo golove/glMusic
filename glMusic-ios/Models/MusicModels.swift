@@ -486,16 +486,25 @@ struct NCMSearchSuggestion: Identifiable, Hashable, Sendable {
 
 // MARK: - Lyrics
 
+struct NCMLyricWord: Hashable, Sendable {
+    let text: String
+    let start: TimeInterval
+    let duration: TimeInterval
+}
+
 struct NCMLyricLine: Identifiable, Hashable, Sendable {
     let id: Int
     let time: TimeInterval?
     let text: String
     let translation: String?
+    // Per-word timing from yrc when available (2026-12-21); nil for plain LRC.
+    var words: [NCMLyricWord]? = nil
 }
 
 nonisolated struct NCMRawLyrics: Codable, Equatable, Sendable {
     let lrc: String
     let tlyric: String?
+    var yrc: String? = nil
 
     var trimmedLrc: String {
         lrc.trimmingCharacters(in: .whitespacesAndNewlines)
@@ -506,6 +515,10 @@ nonisolated struct NCMRawLyrics: Codable, Equatable, Sendable {
     }
 
     func toPayload() -> NCMLyricPayload {
+        if let yrc, !yrc.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty,
+           let payload = NCMLyricParser.parseYRC(yrc, tlyric: tlyric) {
+            return payload
+        }
         guard !isEmpty else { return .empty }
         return NCMLyricParser.parse(lrc: trimmedLrc, tlyric: tlyric)
     }
@@ -540,6 +553,50 @@ nonisolated enum NCMLyricParser {
             .map { NCMLyricLine(id: $0.offset, time: nil, text: $0.element, translation: nil) }
 
         return NCMLyricPayload(lines: plainLines, isTimeSynced: false)
+    }
+
+    // YRC format: [lineStartMs,lineDurationMs](wordStartMs,wordDurationMs,0)字...
+    // Lines may be preceded by JSON metadata lines, which are skipped.
+    static func parseYRC(_ yrc: String, tlyric: String? = nil) -> NCMLyricPayload? {
+        let lineRegex = try? NSRegularExpression(pattern: #"^\[(\d+),(\d+)\](.*)$"#)
+        let wordRegex = try? NSRegularExpression(pattern: #"\((\d+),(\d+),\d+\)([^(]*)"#)
+        guard let lineRegex, let wordRegex else { return nil }
+        var lines: [NCMLyricLine] = []
+        for rawLine in yrc.components(separatedBy: .newlines) {
+            let ns = rawLine as NSString
+            guard let m = lineRegex.firstMatch(in: rawLine, range: NSRange(location: 0, length: ns.length)),
+                  let startMs = Double(ns.substring(with: m.range(at: 1))) else { continue }
+            let rest = ns.substring(with: m.range(at: 3))
+            let restNS = rest as NSString
+            var words: [NCMLyricWord] = []
+            var text = ""
+            for wm in wordRegex.matches(in: rest, range: NSRange(location: 0, length: restNS.length)) {
+                guard let wStart = Double(restNS.substring(with: wm.range(at: 1))),
+                      let wDur = Double(restNS.substring(with: wm.range(at: 2))) else { continue }
+                let wText = restNS.substring(with: wm.range(at: 3))
+                if wText.isEmpty { continue }
+                words.append(NCMLyricWord(text: wText, start: wStart / 1000, duration: wDur / 1000))
+                text += wText
+            }
+            let trimmed = text.trimmingCharacters(in: .whitespaces)
+            if trimmed.isEmpty { continue }
+            lines.append(NCMLyricLine(id: lines.count, time: startMs / 1000, text: trimmed, translation: nil, words: words))
+        }
+        guard lines.count >= 3 else { return nil }
+        if let tlyric {
+            let translations = extractTimedEntries(from: tlyric)
+            if !translations.isEmpty {
+                lines = lines.map { line in
+                    guard let t = line.time else { return line }
+                    let match = translations.min(by: { abs($0.time - t) < abs($1.time - t) })
+                    if let match, abs(match.time - t) < 1.0 {
+                        return NCMLyricLine(id: line.id, time: line.time, text: line.text, translation: match.text, words: line.words)
+                    }
+                    return line
+                }
+            }
+        }
+        return NCMLyricPayload(lines: lines, isTimeSynced: true)
     }
 
     static func activeLineIndex(at currentTime: TimeInterval, in lines: [NCMLyricLine]) -> Int? {

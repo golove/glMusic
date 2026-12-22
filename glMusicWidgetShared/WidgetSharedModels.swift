@@ -21,6 +21,11 @@ struct WidgetQueueItem: Codable, Hashable, Sendable, Identifiable {
     let artistsText: String
     let durationText: String
     let coverFileName: String?
+    // For precomputed timeline entries (2026-12-21): the widget schedules
+    // up-next songs at their estimated start times so a natural song change
+    // needs no timeline reload at all.
+    var durationSeconds: Double? = nil
+    var albumName: String? = nil
 }
 
 struct WidgetPlaybackSnapshot: Codable, Equatable, Sendable {

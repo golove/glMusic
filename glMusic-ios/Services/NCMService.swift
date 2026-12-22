@@ -1032,6 +1032,17 @@ final class NCMService {
 
     func fetchRawLyrics(id: Int) async throws -> NCMRawLyrics? {
         await ensureSession()
+        // lyric/new carries yrc (per-word timing) when the song has it;
+        // fall back to the plain lyric endpoint otherwise.
+        if let resp = try? await client.lyricNew(id: id) {
+            let lrcText = (resp.body["lrc"] as? [String: Any])?["lyric"] as? String ?? ""
+            let tlyricText = (resp.body["tlyric"] as? [String: Any])?["lyric"] as? String
+            let yrcText = (resp.body["yrc"] as? [String: Any])?["lyric"] as? String
+            let raw = NCMRawLyrics(lrc: lrcText, tlyric: tlyricText, yrc: yrcText)
+            if !raw.isEmpty || !(yrcText ?? "").isEmpty {
+                return raw
+            }
+        }
         let resp = try await client.lyric(id: id)
         let lrcText = (resp.body["lrc"] as? [String: Any])?["lyric"] as? String ?? ""
         let tlyricText = (resp.body["tlyric"] as? [String: Any])?["lyric"] as? String

@@ -385,6 +385,11 @@ struct NowPlayingSheet: View {
     @State private var lyricsControlsResetNonce = 0
     @State private var lyricPayload: NCMLyricPayload = .empty
     @State private var isLoadingLyric = false
+    // Anchor for karaoke interpolation: player.currentTime updates at 4 Hz;
+    // between updates the active line estimates from this anchor so the
+    // per-character highlight sweeps smoothly (2026-12-21).
+    @State private var lyricAnchorTime: TimeInterval = 0
+    @State private var lyricAnchorDate: Date = .now
     @State private var loadedSongId: Int?
 
     @State private var isDraggingSlider = false
@@ -1064,11 +1069,15 @@ struct NowPlayingSheet: View {
                                     let opacity = lyricLineOpacity(for: line.id)
 
                                     VStack(alignment: .center, spacing: 6) {
-                                        Text(line.text)
-                                            .font(.system(size: isActive ? 23 : 18, weight: isActive ? .bold : .medium))
-                                            .foregroundStyle(Color.white.opacity(opacity))
-                                            .multilineTextAlignment(.center)
-                                            .fixedSize(horizontal: false, vertical: true)
+                                        if isActive, line.words != nil {
+                                            karaokeLineText(line)
+                                        } else {
+                                            Text(line.text)
+                                                .font(.system(size: isActive ? 23 : 18, weight: isActive ? .bold : .medium))
+                                                .foregroundStyle(Color.white.opacity(opacity))
+                                                .multilineTextAlignment(.center)
+                                                .fixedSize(horizontal: false, vertical: true)
+                                        }
 
                                         if let translation = line.translation, !translation.isEmpty {
                                             Text(translation)
@@ -1179,6 +1188,88 @@ struct NowPlayingSheet: View {
                 .animation(.easeInOut(duration: 0.32), value: areLyricsControlsVisible)
         }
         .frame(maxWidth: .infinity, maxHeight: .infinity)
+    }
+
+    // Karaoke sweep for the active line (2026-12-21): dim base text with a
+    // bright copy revealed by a feathered gradient mask whose front follows
+    // playback progress through the line. Only this line re-renders per
+    // frame (TimelineView at 30 fps); the rest of the list stays static,
+    // so CPU cost is negligible. Progress is extrapolated from the last
+    // audio-clock anchor (player.currentTime updates at 4 Hz) instead of
+    // accumulating a UI timer, so it cannot drift from the audio.
+    private func karaokeLineText(_ line: NCMLyricLine) -> some View {
+        let lines = lyricPayload.lines
+        let start = line.time ?? 0
+        let end: TimeInterval = {
+            // Cap line duration by character count: the gap before the next
+            // line is usually a pause, and sweeping through it makes the
+            // highlight lag behind the voice (2026-12-21).
+            let sungEstimate = max(1.2, Double(line.text.count) * 0.32)
+            if lines.indices.contains(line.id + 1), let next = lines[line.id + 1].time {
+                return start + min(max(next - start, 0.5), sungEstimate)
+            }
+            return start + sungEstimate
+        }()
+        return TimelineView(.animation(minimumInterval: 1.0 / 30.0, paused: !player.isPlaying)) { context in
+            let estimated: TimeInterval = {
+                if isDraggingSlider { return activeLyricTime }
+                guard player.isPlaying else { return player.currentTime }
+                let drift = context.date.timeIntervalSince(lyricAnchorDate)
+                // Small lead compensates observer/render latency so the
+                // highlight does not trail the voice.
+                return lyricAnchorTime + min(max(drift, 0), 0.6) + 0.15
+            }()
+            let progress: Double = {
+                // Per-word timing (yrc): the sweep front stops during pauses
+                // and follows the actual singing instead of linear time.
+                if let words = line.words, !words.isEmpty {
+                    let totalChars = max(words.reduce(0) { $0 + $1.text.count }, 1)
+                    var sung = 0.0
+                    for word in words {
+                        if estimated >= word.start + word.duration {
+                            sung += Double(word.text.count)
+                        } else if estimated > word.start, word.duration > 0 {
+                            sung += Double(word.text.count) * (estimated - word.start) / word.duration
+                            break
+                        } else {
+                            break
+                        }
+                    }
+                    return min(max(sung / Double(totalChars), 0), 1)
+                }
+                return min(max((estimated - start) / (end - start), 0), 1)
+            }()
+            Text(line.text)
+                .font(.system(size: 23, weight: .bold))
+                .foregroundStyle(Color.white.opacity(0.38))
+                .multilineTextAlignment(.center)
+                .fixedSize(horizontal: false, vertical: true)
+                .overlay {
+                    Text(line.text)
+                        .font(.system(size: 23, weight: .bold))
+                        .foregroundStyle(Color.white)
+                        .multilineTextAlignment(.center)
+                        .fixedSize(horizontal: false, vertical: true)
+                        .mask {
+                            GeometryReader { geo in
+                                LinearGradient(
+                                    stops: [
+                                        .init(color: .black, location: 0),
+                                        .init(color: .black, location: max(progress - 0.04, 0)),
+                                        .init(color: .clear, location: min(progress + 0.02, 1))
+                                    ],
+                                    startPoint: .leading,
+                                    endPoint: .trailing
+                                )
+                                .frame(width: geo.size.width, height: geo.size.height)
+                            }
+                        }
+                }
+        }
+        .onChange(of: player.currentTime) { _, newValue in
+            lyricAnchorTime = newValue
+            lyricAnchorDate = .now
+        }
     }
 
     private func lyricLineOpacity(for lineIndex: Int) -> Double {

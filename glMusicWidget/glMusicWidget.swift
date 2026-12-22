@@ -52,14 +52,72 @@ struct MusicWidgetProvider: TimelineProvider {
     }
 
     func getTimeline(in context: Context, completion: @escaping (Timeline<MusicWidgetEntry>) -> Void) {
-        let entry = loadCurrentEntry()
-        let refreshDate: Date
-        if let interval = entry.snapshot.playbackInterval {
-            refreshDate = interval.upperBound
-        } else {
-            refreshDate = Calendar.current.date(byAdding: .minute, value: 15, to: .now) ?? .now.addingTimeInterval(900)
+        let snapshot = WidgetSharedStore.loadSnapshot()
+        var entries = [makeEntry(date: .now, snapshot: snapshot)]
+
+        // Precompute entries for up-next songs at their estimated start
+        // times (2026-12-21). A natural song change then needs no timeline
+        // reload, which is what exhausted the daily refresh budget and
+        // froze the widget on the placeholder. Manual actions (pause,
+        // skip, seek) still reload from the app and rebuild this schedule.
+        if snapshot.isPlaying, let interval = snapshot.playbackInterval {
+            var start = interval.upperBound
+            var previous: WidgetQueueItem? = WidgetQueueItem(
+                id: snapshot.songId ?? -1,
+                queueIndex: -1,
+                name: snapshot.title,
+                artistsText: snapshot.artist,
+                durationText: snapshot.durationText,
+                coverFileName: snapshot.coverFileName,
+                durationSeconds: snapshot.durationSeconds,
+                albumName: snapshot.album
+            )
+            for (index, item) in snapshot.upNext.enumerated() {
+                guard let duration = item.durationSeconds, duration > 0 else { break }
+                let future = WidgetPlaybackSnapshot(
+                    songId: item.id,
+                    title: item.name,
+                    artist: item.artistsText,
+                    album: item.albumName ?? "",
+                    sourceLabel: snapshot.sourceLabel,
+                    isPlaying: true,
+                    isLiked: false,
+                    progress: 0,
+                    currentTimeText: "00:00",
+                    durationText: item.durationText,
+                    coverFileName: item.coverFileName,
+                    upNext: Array(snapshot.upNext.dropFirst(index + 1)),
+                    previous: previous,
+                    updatedAt: start,
+                    elapsedSeconds: 0,
+                    durationSeconds: duration
+                )
+                entries.append(makeEntry(date: start, snapshot: future))
+                previous = item
+                start = start.addingTimeInterval(duration)
+            }
+            completion(Timeline(entries: entries, policy: .after(start)))
+            return
         }
-        completion(Timeline(entries: [entry], policy: .after(refreshDate)))
+
+        let refreshDate = Calendar.current.date(byAdding: .minute, value: 30, to: .now) ?? .now.addingTimeInterval(1800)
+        completion(Timeline(entries: entries, policy: .after(refreshDate)))
+    }
+
+    private func makeEntry(date: Date, snapshot: WidgetPlaybackSnapshot) -> MusicWidgetEntry {
+        let cover = WidgetSharedStore.loadCoverImage(fileName: snapshot.coverFileName)
+        var upNextCovers: [Int: UIImage] = [:]
+        for item in ([snapshot.previous] + snapshot.upNext).compactMap({ $0 }) {
+            if let img = WidgetSharedStore.loadCoverImage(fileName: item.coverFileName) {
+                upNextCovers[item.id] = img
+            }
+        }
+        return MusicWidgetEntry(
+            date: date,
+            snapshot: snapshot,
+            coverImage: cover,
+            upNextCovers: upNextCovers
+        )
     }
 
     private func loadCurrentEntry() -> MusicWidgetEntry {
@@ -81,10 +139,11 @@ struct MusicWidgetProvider: TimelineProvider {
 }
 
 struct glMusicWidget: Widget {
-    // Kind bumped 2026-12-20: the old kind's refresh budget was exhausted by
-    // 15s periodic reloads and the system kept serving its archived
-    // placeholder view, ignoring reloads and re-adds. A new kind starts fresh.
-    let kind: String = "glMusicWidgetV2"
+    // Kind bumped 2026-12-20 (V2) and again 2026-12-21 (V3): each old kind's
+    // refresh budget was exhausted and the system kept serving its archived
+    // placeholder view. V3 ships with precomputed timeline entries and
+    // coalesced reloads so the budget should no longer drain.
+    let kind: String = "glMusicWidgetV3"
 
     var body: some WidgetConfiguration {
         StaticConfiguration(kind: kind, provider: MusicWidgetProvider()) { entry in

@@ -44,7 +44,7 @@ nonisolated enum AppPaths {
         if isRunningTests {
             dir = testBaseDirectory
         } else {
-            dir = FileManager.default.urls(for: .applicationSupportDirectory, in: .userDomainMask).first!
+            dir = baseDirectory(for: .applicationSupportDirectory)
                 .appendingPathComponent("glMusic", isDirectory: true)
         }
         try? FileManager.default.createDirectory(at: dir, withIntermediateDirectories: true)
@@ -140,7 +140,12 @@ nonisolated final class APICacheDiskStore: @unchecked Sendable {
                     return
                 }
 
-                try? fileManager.setAttributes([.modificationDate: now], ofItemAtPath: targetURL.path)
+                // 避免每次读取都触发 utimes 磁盘元数据写系统调用，仅当文件超过 60 秒未更新时刷新 LRU 时间戳
+                if let attrs = try? fileManager.attributesOfItem(atPath: targetURL.path),
+                   let modDate = attrs[.modificationDate] as? Date,
+                   now.timeIntervalSince(modDate) > 60 {
+                    try? fileManager.setAttributes([.modificationDate: now], ofItemAtPath: targetURL.path)
+                }
                 continuation.resume(returning: (decoded, expiration))
             }
         }

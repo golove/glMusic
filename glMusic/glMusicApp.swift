@@ -21,6 +21,8 @@ struct GlMusicApp: App {
         // 启动即初始化音源管理器，把换源配置同步给 NetworkManager
         // （否则没打开过音源设置页时换源一直是关闭状态）
         Task { @MainActor in _ = AudioSourceManager.shared }
+        // 菜单播放快捷键在文本编辑时让给输入框（Apple Music 行为）
+        Task { @MainActor in KeyboardShortcutGuard.shared.install() }
         if !AppPaths.isRunningTests {
             PerformanceMetricsManager.shared.startMonitoring()
         }
@@ -102,13 +104,8 @@ struct GlMusicApp: App {
                 .keyboardShortcut("o", modifiers: [.command])
             }
 
-            CommandGroup(replacing: .sidebar) {
-                Button(isSidebarCollapsed ? "展开侧边栏".localized : "收起侧边栏".localized) {
-                    NotificationCenter.default.post(name: .glMusicToggleSidebar, object: nil)
-                }
-                .keyboardShortcut("s", modifiers: [.command, .option])
-                .disabled(playerManager.isShowingLyrics)
-            }
+            // 与 Apple Music 一致：侧边栏固定不可折叠，移除无效的 Hide/Show Sidebar 菜单项
+            CommandGroup(replacing: .sidebar) {}
 
             CommandMenu("控制".localized) {
                 Button(playerManager.isPlaying ? "暂停".localized : "播放".localized) {
@@ -149,6 +146,25 @@ struct GlMusicApp: App {
                     playerManager.cycleRepeat()
                 }
                 .keyboardShortcut("r", modifiers: [.command, .shift])
+
+                Divider()
+
+                Button(playerManager.isShowingLyrics ? "隐藏歌词".localized : "显示歌词".localized) {
+                    withAnimation(.easeInOut(duration: 0.25)) {
+                        playerManager.isShowingLyrics.toggle()
+                    }
+                }
+                .keyboardShortcut("l", modifiers: [.command, .option])
+
+                Button(playerManager.isShowingQueue ? "关闭播放队列".localized : "打开播放队列".localized) {
+                    playerManager.isShowingQueue.toggle()
+                }
+                .keyboardShortcut("u", modifiers: [.command, .option])
+
+                Button("搜索".localized) {
+                    NotificationCenter.default.post(name: .glMusicNavigate, object: "search")
+                }
+                .keyboardShortcut("f", modifiers: [.command])
 
                 Divider()
 

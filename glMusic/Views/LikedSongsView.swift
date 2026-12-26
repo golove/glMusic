@@ -94,7 +94,23 @@ struct LikedSongsView: View {
             // 喜欢歌单是创建歌单里的第一个，名字形如「xxx喜欢的音乐」
             let liked = created.first { $0.name.contains("喜欢的音乐") } ?? created.first
             if let liked {
-                cloudSongs = try await NetworkManager.shared.playlistTracks(id: liked.id, limit: 2000)
+                let pageSize = 200
+                var allSongs: [APISong] = []
+                var seenIds = Set<Int>()
+                var offset = 0
+                let expectedTotal = liked.trackCount ?? Int.max
+
+                while offset < expectedTotal {
+                    guard !Task.isCancelled else { return }
+                    let batch = try await NetworkManager.shared.playlistTracks(id: liked.id, limit: pageSize, offset: offset)
+                    guard !batch.isEmpty else { break }
+                    let uniqueNew = batch.filter { seenIds.insert($0.id).inserted }
+                    allSongs.append(contentsOf: uniqueNew)
+                    offset += batch.count
+                    if batch.count < pageSize { break }
+                }
+                cloudSongs = allSongs
+                player.cacheSyncedLikedSongs(allSongs)
             }
         } catch {
             AppLogger.ui.error("LikedSongsView 加载失败: \(error.localizedDescription, privacy: .public)")

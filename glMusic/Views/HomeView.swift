@@ -53,8 +53,8 @@ struct HomeView: View {
                         // MARK: - 焦点推荐 Banners (Apple Music 顶部大卡片)
                         if !banners.isEmpty {
                             ScrollViewReader { bannerProxy in
-                                ScrollView(.horizontal, showsIndicators: false) {
-                                    HStack(spacing: 20) {
+                                HorizontalCarouselContainer {
+                                    HStack(alignment: .top, spacing: 20) {
                                         ForEach(banners.indexed(), id: \.index) { item in
                                             let idx = item.index
                                             let banner = item.element
@@ -66,13 +66,9 @@ struct HomeView: View {
                                                 handleBannerClick(banner)
                                             }
                                             .id("banner_\(idx)")
-                                            .focusable()
-                                            .focused($focusedId, equals: "banner_\(idx)")
-                                            .focusEffectDisabled()
                                         }
                                     }
                                     .padding(.horizontal, 28)
-                                    .scrollTargetLayout()
                                 }
                                 .onChange(of: focusedId) { _, newId in
                                     guard let newId, newId.hasPrefix("banner_") else { return }
@@ -95,8 +91,8 @@ struct HomeView: View {
                                     selection = "playlistSquare"
                                 }
                                 ScrollViewReader { playlistProxy in
-                                    ScrollView(.horizontal, showsIndicators: false) {
-                                        HStack(spacing: 18) {
+                                    HorizontalCarouselContainer(arrowVerticalOffset: -22) {
+                                        HStack(alignment: .top, spacing: 18) {
                                             ForEach(playlists.indexed(), id: \.index) { item in
                                                 let idx = item.index
                                                 let playlist = item.element
@@ -108,13 +104,9 @@ struct HomeView: View {
                                                     selection = "playlist_\(playlist.id)"
                                                 }
                                                 .id("playlist_\(idx)")
-                                                .focusable()
-                                                .focused($focusedId, equals: "playlist_\(idx)")
-                                                .focusEffectDisabled()
-                                            }
+                                                }
                                         }
                                         .padding(.horizontal, 28)
-                                        .scrollTargetLayout()
                                     }
                                     .onChange(of: focusedId) { _, newId in
                                         guard let newId, newId.hasPrefix("playlist_") else { return }
@@ -152,8 +144,6 @@ struct HomeView: View {
                                         }
                                         .buttonStyle(.plain)
                                         .id("song_\(idx)")
-                                        .focused($focusedId, equals: "song_\(idx)")
-                                        .focusEffectDisabled()
                                     }
                                 }
                                 .padding(.horizontal, 28)
@@ -168,7 +158,7 @@ struct HomeView: View {
                                     BrowseDataCache.sessionTab = .artists
                                     selection = "chart"
                                 }
-                                ScrollView(.horizontal, showsIndicators: false) {
+                                HorizontalCarouselContainer(arrowVerticalOffset: -12) {
                                     HStack(alignment: .top, spacing: 18) {
                                         ForEach(artists) { artist in
                                             Button {
@@ -207,7 +197,7 @@ struct HomeView: View {
                                     BrowseDataCache.sessionTab = .albums
                                     selection = "chart"
                                 }
-                                ScrollView(.horizontal, showsIndicators: false) {
+                                HorizontalCarouselContainer(arrowVerticalOffset: -22) {
                                     HStack(alignment: .top, spacing: 18) {
                                         ForEach(albums) { album in
                                             AlbumGridCard(
@@ -228,8 +218,7 @@ struct HomeView: View {
                     Spacer(minLength: 90)
                 }
             }
-            .focusable()
-            .focusEffectDisabled()
+            // 整个滚动区不做 Tab 停靠点，否则焦点框会消失在看不见的地方
             .onChange(of: focusedId) { _, newId in
                 guard let newId else { return }
                 withAnimation(.easeInOut(duration: 0.28)) {

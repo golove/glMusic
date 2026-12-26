@@ -39,6 +39,7 @@ struct ContentView: View {
     @Environment(LanguageManager.self) private var languageManager
     @AppStorage(SidebarVisibilityPreference.storageKey) private var savedSidebarCollapsed = false
     @State private var isSidebarCollapsed: Bool = UserDefaults.standard.bool(forKey: SidebarVisibilityPreference.storageKey)
+    @State private var sidebarWidth: CGFloat = 220
     @State private var titlebarMetrics = WindowTitlebarMetrics()
     @State private var selection: String? = "home"
     @State private var navigationStack: [String] = []
@@ -48,14 +49,16 @@ struct ContentView: View {
 
     var body: some View {
         ZStack {
-            // 手动分栏：NavigationSplitView 在窗口变窄时会自动收侧边栏，手动布局只听切换按钮
-            HStack(spacing: 0) {
-                if !isSidebarCollapsed {
-                    Sidebar(selection: $selection)
-                        .frame(width: 220)
-                        .layoutPriority(1)
-                        .transition(.move(edge: .leading))
-                }
+            NavigationSplitView(columnVisibility: .constant(.all)) {
+                Sidebar(selection: $selection)
+                    .onGeometryChange(for: CGFloat.self) { $0.size.width } action: { sidebarWidth = $0 }
+                    .overlay(alignment: .trailing) {
+                        SidebarResizeCursorOverlay(width: sidebarWidth, minWidth: 220, maxWidth: 320)
+                            .frame(width: 8)
+                            .ignoresSafeArea()
+                    }
+                    .navigationSplitViewColumnWidth(min: 220, ideal: 220, max: 320)
+            } detail: {
                 Group {
                 ZStack {
                     // 详情区底色铺满标题栏区域，不然顶部露一条黑
@@ -75,10 +78,10 @@ struct ContentView: View {
                         .ignoresSafeArea(.container, edges: .top)
                 }
                 .safeAreaInset(edge: .bottom, spacing: 0) {
-                    // 悬浮胶囊播放栏 (在全屏歌词或私人 FM 独立沉浸界面下隐藏，避免控件重复与视觉违和)
-                    if !player.isShowingLyrics && selection != "personalFm" {
+                    // 悬浮胶囊播放栏 (仅在私人 FM 独立沉浸界面下隐藏；全屏歌词切换时随主界面整体淡出，避免 safeAreaInset 销毁与上滑动画冲突)
+                    if selection != "personalFm" {
                         PlayerBar(selection: $selection)
-                            .padding(.horizontal, 48)
+                                .padding(.horizontal, 48)
                             .padding(.bottom, 16)
                             .zIndex(99)
                             .transition(.move(edge: .bottom).combined(with: .opacity))
@@ -89,7 +92,8 @@ struct ContentView: View {
                 }
                 }
                 .frame(minWidth: 0, maxWidth: .infinity, maxHeight: .infinity)
-            } 
+            }
+
 
             .toolbar(removing: .sidebarToggle)
             .containerBackground(.thinMaterial, for: .window)
@@ -97,31 +101,11 @@ struct ContentView: View {
             .opacity(player.isShowingLyrics ? 0 : 1)
             .allowsHitTesting(!player.isShowingLyrics)
 
-            // 侧边栏展开/收起按钮（对齐窗口红绿灯右侧，进入全屏歌词时自动隐藏）
-            if !player.isShowingLyrics {
-                VStack(spacing: 0) {
-                    HStack(spacing: 0) {
-                        SidebarToggleButton(
-                            isCollapsed: isSidebarCollapsed,
-                            action: toggleSidebar
-                        )
-                        .padding(.leading, titlebarMetrics.toggleLeading)
-                        .padding(.top, titlebarMetrics.toggleTop)
-
-                        Spacer(minLength: 0)
-                    }
-                    Spacer(minLength: 0)
-                }
-                .ignoresSafeArea(.container, edges: .top)
-                .zIndex(50)
-                .transition(.opacity)
-            }
-
             // 全屏动效歌词视图 (Apple Music 风格)
             if player.isShowingLyrics {
                 LyricsView(selection: $selection)
                     .ignoresSafeArea()
-                    .transition(.opacity)
+                    .transition(.move(edge: .bottom).combined(with: .opacity))
                     .zIndex(100)
             }
 
@@ -139,7 +123,7 @@ struct ContentView: View {
                 titlebarMetrics = metrics
             }
         ))
-        .animation(.easeInOut(duration: 0.35), value: player.isShowingLyrics)
+        .animation(.easeInOut(duration: 0.25), value: player.isShowingLyrics)
         .animation(.easeInOut(duration: 0.25), value: selection == "personalFm")
         .animation(.easeInOut(duration: 0.25), value: isSidebarCollapsed)
         .onReceive(NotificationCenter.default.publisher(for: .glMusicToggleSidebar)) { _ in
@@ -311,6 +295,9 @@ struct ContentView: View {
             .keyboardShortcut("[", modifiers: [.command])
             .frame(width: 0, height: 0)
             .opacity(0)
+            // 隐藏按钮不做 Tab 停靠点，否则焦点框会消失
+            .focusable(false)
+            .accessibilityHidden(true)
     }
 }
 
@@ -373,6 +360,61 @@ private struct SidebarToggleButton: View {
         }
         .help(tooltip)
         .accessibilityLabel(label)
+    }
+}
+
+/// 在侧边栏右边缘提供与 Apple Music 一致的 columnResize 指针（最小宽 `|→`、最大宽 `←|`、中间 `←|→`）
+private struct SidebarResizeCursorOverlay: NSViewRepresentable {
+    let width: CGFloat
+    let minWidth: CGFloat
+    let maxWidth: CGFloat
+
+    func makeNSView(context: Context) -> CursorOverlayView {
+        let view = CursorOverlayView()
+        view.updateDirection(width: width, minWidth: minWidth, maxWidth: maxWidth)
+        return view
+    }
+
+    func updateNSView(_ nsView: CursorOverlayView, context: Context) {
+        nsView.updateDirection(width: width, minWidth: minWidth, maxWidth: maxWidth)
+    }
+
+    final class CursorOverlayView: NSView {
+        private var currentCursor: NSCursor = .resizeLeftRight
+
+        override func hitTest(_ point: NSPoint) -> NSView? {
+            // 让拖拽事件直接穿透到底层 NSSplitView 分隔条
+            nil
+        }
+
+        func updateDirection(width: CGFloat, minWidth: CGFloat, maxWidth: CGFloat) {
+            let next: NSCursor
+            if #available(macOS 15.0, *) {
+                if width <= minWidth + 0.5 {
+                    next = .columnResize(directions: .right)
+                } else if width >= maxWidth - 0.5 {
+                    next = .columnResize(directions: .left)
+                } else {
+                    next = .columnResize(directions: .all)
+                }
+            } else {
+                if width <= minWidth + 0.5 {
+                    next = .resizeRight
+                } else if width >= maxWidth - 0.5 {
+                    next = .resizeLeft
+                } else {
+                    next = .resizeLeftRight
+                }
+            }
+            if next !== currentCursor {
+                currentCursor = next
+                window?.invalidateCursorRects(for: self)
+            }
+        }
+
+        override func resetCursorRects() {
+            addCursorRect(bounds, cursor: currentCursor)
+        }
     }
 }
  

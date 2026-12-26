@@ -176,7 +176,7 @@ struct DownloadedSongsView: View {
                     .foregroundStyle(themeManager.accentColor)
                 }
                 .buttonStyle(.plain)
-                .keyboardShortcut("o", modifiers: [.command])
+                // ⌘O 由菜单「导入本地音乐」统一处理，避免重复定义
                 .help("选择本地音频文件或文件夹导入资料库 (支持拖拽，快捷键 ⌘O)".localized)
 
                 if !downloadManager.downloadedSongs.isEmpty {

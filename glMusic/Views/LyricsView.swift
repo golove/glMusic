@@ -43,7 +43,7 @@ struct LyricsView: View {
 
             LyricsTopBarView()
                 .frame(width: outer.size.width)
-                .position(x: outer.size.width / 2, y: 36)
+                .position(x: outer.size.width / 2, y: 21)
                 .zIndex(10)
         }
         .frame(width: outer.size.width, height: outer.size.height)
@@ -80,8 +80,6 @@ struct LyricsTopBarView: View {
                     .font(.system(size: 14, weight: .bold))
                     .padding(8)
                     .foregroundStyle(themeManager.accentColor)
-                    .background(themeManager.tintColor, in: Circle())
-                    .overlay(Circle().stroke(themeManager.accentColor.opacity(0.3), lineWidth: 1))
                     .contentShape(Circle())
             }
             .padding(.horizontal, 6)
@@ -115,7 +113,6 @@ struct LyricsTopBarView: View {
             .padding(.trailing, 28)
         }
         .frame(maxWidth: .infinity)
-        .frame(height: 44)
-        .padding(.top, 14)
+        .frame(height: 36)
     }
 }

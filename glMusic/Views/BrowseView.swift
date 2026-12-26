@@ -368,7 +368,7 @@ struct BrowseChartCard: View, Equatable {
             placeholderIcon: "music.note.list",
             targetSize: 170,
             fixedWidth: 170,
-            hoverDelayMs: 45,
+            hoverDelayMs: 150,
             onSelect: onSelect,
             onPlay: onPlay
         ) {

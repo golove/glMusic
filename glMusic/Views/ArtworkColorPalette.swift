@@ -68,7 +68,7 @@ final class ArtworkColorExtractor: @unchecked Sendable {
             space: Self.sharedColorSpace,
             bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue | CGBitmapInfo.byteOrder32Big.rawValue
         ) else { return defaultPalette() }
-        context.interpolationQuality = .medium
+        context.interpolationQuality = .low
         context.draw(cgImage, in: CGRect(x: 0, y: 0, width: size, height: size))
 
         let binCount = 24
@@ -93,7 +93,7 @@ final class ArtworkColorExtractor: @unchecked Sendable {
             var hue: Float = 0
             if delta > 0 {
                 if maxC == r {
-                    hue = ((g - b) / delta).truncatingRemainder(dividingBy: 6.0)
+                    hue = (g - b) / delta
                     if hue < 0 { hue += 6.0 }
                 } else if maxC == g {
                     hue = (b - r) / delta + 2.0

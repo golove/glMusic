@@ -6,6 +6,7 @@
 //
 
 import SwiftUI
+import AppKit
 import os
 
 struct Sidebar: View {
@@ -44,7 +45,7 @@ struct Sidebar: View {
 
                     // MARK: - 自建歌单
                     HStack {
-                        Text("自建歌单".localized)
+                        Text("本地歌单".localized)
                             .font(.system(size: 11, weight: .semibold))
                             .foregroundStyle(.secondary)
                         Spacer()
@@ -58,7 +59,7 @@ struct Sidebar: View {
                                 .foregroundStyle(.secondary)
                         }
                         .buttonStyle(.plain)
-                        .help("新建歌单".localized)
+                        .help("新建本地歌单".localized)
                     }
                     .padding(.horizontal, 8)
                     .padding(.top, 14)
@@ -79,8 +80,8 @@ struct Sidebar: View {
                             }
                     }
 
-                    playlistSection(title: "创建的歌单".localized, playlists: userPlaylists)
-                    playlistSection(title: "收藏的歌单".localized, playlists: subscribedPlaylists)
+                    playlistSection(title: "网络歌单".localized, playlists: userPlaylists)
+                    playlistSection(title: "网络收藏歌单".localized, playlists: subscribedPlaylists)
                 }
                 .padding(.horizontal, 8)
                 .padding(.top, 36)
@@ -244,7 +245,7 @@ struct Sidebar: View {
         .padding(.horizontal, 10)
         .padding(.top, 6)
         .padding(.bottom, 10)
-        .background(.regularMaterial)
+        .background(.ultraThinMaterial)
     }
 
     @ViewBuilder
@@ -365,8 +366,10 @@ struct Sidebar: View {
         guard let uid else { return }
         do {
             let all = try await NetworkManager.shared.userPlaylists(uid: uid, limit: 50)
-            // 区分自己创建的和收藏的
-            userPlaylists = all.filter { $0.userId == uid }
+            // 区分自己创建的和收藏的，并过滤掉网易云自带的「喜欢的音乐」（已与上方资料库入口重复）
+            userPlaylists = all.filter {
+                $0.userId == uid && !$0.name.trimmingCharacters(in: .whitespacesAndNewlines).hasSuffix("喜欢的音乐")
+            }
             subscribedPlaylists = all.filter { $0.userId != uid }
         } catch {
             AppLogger.ui.error("加载用户歌单失败: \(error.localizedDescription, privacy: .public)")
@@ -406,4 +409,17 @@ private struct AudioSourceSettingsFooterButton: View {
         .onHover { isHovered = $0 }
         .help("音源与试听设置 (⌘,)".localized)
     }
+}
+
+
+/// Apple Music 式侧边栏模糊：withinWindow 混合，模糊同窗内穿到侧边栏底下的卡片
+struct SidebarVisualEffect: NSViewRepresentable {
+    func makeNSView(context: Context) -> NSVisualEffectView {
+        let view = NSVisualEffectView()
+        view.material = .sidebar
+        view.blendingMode = .withinWindow
+        view.state = .active
+        return view
+    }
+    func updateNSView(_ nsView: NSVisualEffectView, context: Context) {}
 }

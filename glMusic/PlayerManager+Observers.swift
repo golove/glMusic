@@ -109,7 +109,7 @@ extension PlayerManager {
         }
 
         let isLyricsActive = isLyricsTimingActive
-        let targetTimescale: Int32 = isLyricsActive ? 30 : 4
+        let targetTimescale: Int32 = isLyricsActive ? 15 : 4
         currentTimeObserverTimescale = targetTimescale
         var tickCounter = 0
 
@@ -137,7 +137,7 @@ extension PlayerManager {
                 }
 
                 // 4Hz 进度条状态更新
-                if !isLyricsActive || (tickCounter % 7 == 0) {
+                if !isLyricsActive || (tickCounter % 4 == 0) {
                     let currentProgress = self.duration > 0 ? currentSeconds / self.duration : 0
                     if abs(self.sliderProgress - currentProgress) > 0.0005 {
                         self.sliderProgress = currentProgress

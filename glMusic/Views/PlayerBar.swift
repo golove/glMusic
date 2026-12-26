@@ -263,14 +263,12 @@ private extension View {
             self
                 .overlay(Capsule().stroke(.white.opacity(0.15), lineWidth: 1))
                 .shadow(color: .black.opacity(0.2), radius: 16, y: 6)
-                .focusEffectDisabled()
                 .glassEffect(.clear, in: Capsule())
         } else {
             self
                 .background(.ultraThinMaterial, in: Capsule())
                 .overlay(Capsule().stroke(.white.opacity(0.15), lineWidth: 1))
                 .shadow(color: .black.opacity(0.2), radius: 16, y: 6)
-                .focusEffectDisabled()
         }
     }
 }

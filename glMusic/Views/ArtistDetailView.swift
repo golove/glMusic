@@ -19,6 +19,7 @@ struct ArtistDetailView: View {
     @State private var hotSongs: [APISong] = []
     @State private var albums: [APIAlbumDetail] = []
     @State private var isLoading = true
+    @State private var columnWidth: CGFloat = 0
     var isPreview: Bool = false
 
     private let albumColumns = [GridItem(.adaptive(minimum: 150, maximum: 180), spacing: 20)]
@@ -111,10 +112,6 @@ struct ArtistDetailView: View {
             Text("歌曲".localized)
                 .padding(.leading, 46)
                 .frame(maxWidth: .infinity, alignment: .leading)
-            Text("专辑".localized)
-                .frame(width: 130, alignment: .leading)
-            Text("喜欢".localized)
-                .frame(width: SongTableLayout.likeWidth, alignment: .leading)
             Text("时长".localized)
                 .frame(width: 60, alignment: .trailing)
         }
@@ -135,11 +132,15 @@ struct ArtistDetailView: View {
                         index: startIndex + index + 1,
                         allSongs: hotSongs,
                         showArtist: false,
-                        albumWidth: 130,
+                        showAlbum: false,
+                        showAlbumSubtitle: true,
+                        showLikeColumn: false,
+                        showInlineLike: true,
                         horizontalPadding: 12
                     )
                 }
             }
+            .measureTableWidth($columnWidth)
         }
         .padding(.trailing, 26)
         .frame(maxWidth: .infinity)

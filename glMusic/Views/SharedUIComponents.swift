@@ -26,9 +26,19 @@ enum SharedFormatters {
         return f.string(from: Date())
     }
 
+    private static var cachedPlayCountLanguage: AppLanguage?
+    private static var cachedBillionFormat: String = "%.1f亿"
+    private static var cachedTenThousandFormat: String = "%.1f万"
+
     static func playCount(_ count: Int) -> String {
-        if count >= 100_000_000 { return String(format: "%.1f亿".localized, Double(count) / 100_000_000) }
-        if count >= 10_000 { return String(format: "%.1f万".localized, Double(count) / 10_000) }
+        let lang = LanguageManager.shared.currentLanguage
+        if cachedPlayCountLanguage != lang {
+            cachedPlayCountLanguage = lang
+            cachedBillionFormat = LanguageManager.shared.localized("%.1f亿")
+            cachedTenThousandFormat = LanguageManager.shared.localized("%.1f万")
+        }
+        if count >= 100_000_000 { return String(format: cachedBillionFormat, Double(count) / 100_000_000) }
+        if count >= 10_000 { return String(format: cachedTenThousandFormat, Double(count) / 10_000) }
         return "\(count)"
     }
 }
@@ -80,13 +90,14 @@ struct SquareMediaCard<Footer: View>: View {
     var fixedWidth: CGFloat? = 170
     var playCountBadge: Int?
     var isFocused: Bool = false
-    var hoverDelayMs: UInt64 = 45
+    var hoverDelayMs: UInt64 = 150
     var onSelect: (() -> Void)?
     var onPlay: (() async -> Void)?
     @ViewBuilder let footer: () -> Footer
 
     @Environment(ThemeManager.self) private var themeManager
     @State private var isHovering = false
+    @FocusState private var isKeyboardFocused: Bool
     @State private var isPlayHovering = false
     @State private var isLoadingPlay = false
     @State private var hoverDebounceTask: Task<Void, Never>?
@@ -107,13 +118,16 @@ struct SquareMediaCard<Footer: View>: View {
                     )
                     .frame(width: fixedWidth, height: fixedWidth)
                     .overlay {
-                        if isFocused {
+                        if isFocused || isKeyboardFocused {
                             RoundedRectangle(cornerRadius: 10)
                                 .stroke(themeManager.accentColor, lineWidth: 2.5)
                         }
                     }
                 }
                 .buttonStyle(.plain)
+                .focusable()
+                .focused($isKeyboardFocused)
+                .focusEffectDisabled()
                 .overlay(alignment: .bottomLeading) {
                     if let count = playCountBadge {
                         HStack(spacing: 3) {
@@ -166,14 +180,6 @@ struct SquareMediaCard<Footer: View>: View {
                     .transition(.opacity)
                 }
             }
-            // 未悬停且未聚焦时使用 radius: 0 + .clear，彻底消除滚动期间 25+ 卡片的常驻离屏高斯模糊阴影
-            .shadow(
-                color: isFocused
-                    ? themeManager.accentColor.opacity(0.4)
-                    : (isHovering ? .black.opacity(0.18) : .clear),
-                radius: isFocused ? 10 : (isHovering ? 6 : 0),
-                y: isFocused ? 2 : (isHovering ? 3 : 0)
-            )
             .scaleEffect((isHovering || isFocused) ? 1.02 : 1.0)
             .onHover { hovering in
                 hoverDebounceTask?.cancel()
@@ -203,6 +209,8 @@ struct SquareMediaCard<Footer: View>: View {
                     .frame(maxWidth: .infinity, alignment: .leading)
             }
             .buttonStyle(.plain)
+            // 整张卡只留封面一个 Tab 停靠点，文字区只响应鼠标
+            .focusable(false)
         }
         .frame(width: fixedWidth)
     }
@@ -286,7 +294,7 @@ struct DetailBackButton: View {
         }
         .padding(.horizontal, 6)
         .buttonStyle(.plain)
-        .keyboardShortcut("[", modifiers: [.command])
+        // ⌘[ 由 ContentView 的隐藏按钮统一处理，避免重复定义
         .help("返回 (⌘[)".localized)
     }
 }
@@ -352,10 +360,22 @@ struct SongQualityBadge: View {
     }
 }
 
+private struct SongTableWidthKey: EnvironmentKey {
+    static let defaultValue: CGFloat = 0
+}
+
+extension EnvironmentValues {
+    var songTableWidth: CGFloat {
+        get { self[SongTableWidthKey.self] }
+        set { self[SongTableWidthKey.self] = newValue }
+    }
+}
+
 extension View {
-    /// 量出列表实际宽度给顶部固定表头用，滚动条占不占宽表头都和行对齐
+    /// 量出列表实际宽度给顶部固定表头和行复用，避免每行各自嵌套 GeometryReader 导致滚动重排
     func measureTableWidth(_ width: Binding<CGFloat>) -> some View {
         onGeometryChange(for: CGFloat.self) { $0.size.width } action: { width.wrappedValue = $0 }
+            .environment(\.songTableWidth, width.wrappedValue)
     }
 
     /// 表头宽度跟随列表实测宽，但不超过当前可用宽，窗口缩小时不会撑爆详情区

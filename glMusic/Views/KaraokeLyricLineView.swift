@@ -50,11 +50,8 @@ struct KaraokeLyricLineView: View {
                     .multilineTextAlignment(textAlignment)
                     .foregroundStyle(activeGradient)
                     .mask(alignment: .leading) {
-                        GeometryReader { geo in
-                            Rectangle()
-                                .frame(width: max(0, geo.size.width * safeProgress))
-                                .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .leading)
-                        }
+                        Rectangle()
+                            .scaleEffect(x: safeProgress, y: 1, anchor: .leading)
                     }
             }
         } else if isActive && progress >= 1.0 {
@@ -103,11 +100,8 @@ struct KaraokeLyricLineView: View {
                         .font(font)
                         .foregroundStyle(activeGradient)
                         .mask(alignment: .leading) {
-                            GeometryReader { geo in
-                                Rectangle()
-                                    .frame(width: max(0, geo.size.width * frac))
-                                    .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .leading)
-                            }
+                            Rectangle()
+                                .scaleEffect(x: frac, y: 1, anchor: .leading)
                         }
                 }
                 .fixedSize()

@@ -103,15 +103,39 @@ struct PlaylistDetailView: View {
     private func loadPlaylist() async {
         isLoading = true
         do {
+            let pageSize = 200
             async let detailTask = NetworkManager.shared.playlistDetail(id: playlistId)
-            async let songsTask = NetworkManager.shared.playlistTracks(id: playlistId, limit: 200)
-            let (detail, fetchedSongs) = try await (detailTask, songsTask)
+            async let firstBatchTask = NetworkManager.shared.playlistTracks(id: playlistId, limit: pageSize, offset: 0)
+            let (detail, firstBatch) = try await (detailTask, firstBatchTask)
             playlist = detail
-            songs = fetchedSongs
+            songs = firstBatch
+            isLoading = false
+
+            // 若歌单超过 200 首，自动分页拉取剩余全部歌曲
+            let expectedTotal = detail?.trackCount ?? Int.max
+            var offset = firstBatch.count
+            var lastCount = firstBatch.count
+            var seenIds = Set(firstBatch.map(\.id))
+
+            while lastCount >= pageSize && offset < expectedTotal {
+                guard !Task.isCancelled else { return }
+                let nextBatch = try await NetworkManager.shared.playlistTracks(
+                    id: playlistId,
+                    limit: pageSize,
+                    offset: offset
+                )
+                lastCount = nextBatch.count
+                guard !nextBatch.isEmpty else { break }
+                let uniqueNew = nextBatch.filter { seenIds.insert($0.id).inserted }
+                if !uniqueNew.isEmpty {
+                    songs.append(contentsOf: uniqueNew)
+                }
+                offset += nextBatch.count
+            }
         } catch {
             AppLogger.ui.error("PlaylistDetail 加载失败: \(error.localizedDescription, privacy: .public)")
+            isLoading = false
         }
-        isLoading = false
     }
 }
 

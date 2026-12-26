@@ -15,7 +15,7 @@ struct PlaylistCard: View {
             targetSize: 170,
             fixedWidth: 170,
             isFocused: isFocused,
-            hoverDelayMs: 45,
+            hoverDelayMs: 150,
             onSelect: onSelect,
             onPlay: { await player.loadAndPlayPlaylist(id: playlist.id) }
         ) {

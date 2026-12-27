@@ -6,7 +6,7 @@
 //
 
 import Foundation
-import NeteaseCloudMusicAPI
+@preconcurrency import NeteaseCloudMusicAPI
 
 // MARK: - Track Metadata Context for Duration-Aware Matching
 
@@ -170,7 +170,7 @@ nonisolated final class SmartKuwoUnblockSource: NCMUnblockSource, @unchecked Sen
 
         let br: String
         switch quality {
-        case "flac", "lossless", "hires": br = "1"
+        case "flac", "lossless", "hires", "999", "740": br = "1"
         case "128", "128000", "standard": br = "7"
         default: br = "5"
         }
@@ -283,7 +283,7 @@ nonisolated final class SmartKuwoUnblockSource: NCMUnblockSource, @unchecked Sen
         let cleanRid = rid.hasPrefix("MUSIC_") ? String(rid.dropFirst("MUSIC_".count)) : rid
         let br: String
         switch quality {
-        case "flac", "lossless", "hires": br = "2000kflac"
+        case "flac", "lossless", "hires", "999", "740": br = "2000kflac"
         case "128", "128000", "standard": br = "128kmp3"
         default: br = "320kmp3"
         }
@@ -321,7 +321,7 @@ nonisolated final class SmartKuwoUnblockSource: NCMUnblockSource, @unchecked Sen
         // 3. Fallback resolver
         let q: String
         switch quality {
-        case "flac", "lossless", "hires": q = "flac"
+        case "flac", "lossless", "hires", "999", "740": q = "flac"
         case "128", "128000", "standard": q = "128k"
         default: q = "320k"
         }
@@ -374,5 +374,30 @@ nonisolated final class OuterCDNUnblockSource: NCMUnblockSource, @unchecked Send
             return UnblockResult(url: finalURL, quality: "128", platform: name)
         }
         return UnblockResult(url: "", quality: quality, platform: name)
+    }
+}
+
+// MARK: - Verified Unblock Matching (synced with macOS glMusic)
+
+extension UnblockManager {
+    /// 按优先级尝试所有音源，validator 不通过（如无效链接或试听片段）则继续下一个
+    nonisolated func matchVerified(
+        id: Int,
+        title: String? = nil,
+        artist: String? = nil,
+        quality: String = "320",
+        validator: @Sendable (String) async -> Bool
+    ) async -> UnblockResult? {
+        for source in sources {
+            do {
+                let result = try await source.match(id: id, title: title, artist: artist, quality: quality)
+                if !result.url.isEmpty, await validator(result.url) {
+                    return result
+                }
+            } catch {
+                continue
+            }
+        }
+        return nil
     }
 }

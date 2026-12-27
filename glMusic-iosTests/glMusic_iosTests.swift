@@ -590,4 +590,28 @@ struct glMusic_iosTests {
         )
         #expect(unmatched == nil)
     }
+
+    @Test func unblockPriorityAndMacAlignedHelpers() {
+        #expect(NCMService.unblockQualityString(for: .standard) == "128")
+        #expect(NCMService.unblockQualityString(for: .exhigh) == "320")
+        #expect(NCMService.unblockQualityString(for: .lossless) == "flac")
+        #expect(NCMService.unblockQualityString(for: .hires) == "999")
+
+        #expect(NCMService.isPlayableRemoteURL("https://api.qlm.org.cn/song.mp3"))
+        #expect(NCMService.isPlayableRemoteURL("http://cdn.example.com/a.flac"))
+        #expect(!NCMService.isPlayableRemoteURL(""))
+        #expect(!NCMService.isPlayableRemoteURL("file:///tmp/a.mp3"))
+
+        #expect(NCMService.normalizeAudioURL("http://m701.music.126.net/a.mp3")?.absoluteString == "https://m701.music.126.net/a.mp3")
+        #expect(NCMService.normalizeAudioURL("http://cdn.example.com/a.mp3")?.absoluteString == "http://cdn.example.com/a.mp3")
+
+        let service = NCMService(client: NCMClient())
+        let names = service.activeUnblockSourceNames
+        if let qlmIdx = names.firstIndex(of: "七零喵"),
+           let gdIdx = names.firstIndex(of: "GD音乐台"),
+           let kuwoIdx = names.firstIndex(of: "酷我智能匹配") {
+            #expect(qlmIdx < gdIdx)
+            #expect(gdIdx < kuwoIdx)
+        }
+    }
 }

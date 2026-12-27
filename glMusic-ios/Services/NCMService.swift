@@ -5,8 +5,9 @@
 //  Created by go love on 12/10/26.
 //
 
+import AVFoundation
 import Foundation
-import NeteaseCloudMusicAPI
+@preconcurrency import NeteaseCloudMusicAPI
 import Observation
 
 // MARK: - Playback Resolution & Account Models
@@ -69,11 +70,13 @@ final class NCMService {
     private static let qualityStorageKey = "ncm_preferred_sound_quality"
     private static let serverUrlStorageKey = "ncm_backend_server_url"
     private static let autoUnblockStorageKey = "ncm_auto_unblock_enabled"
+    private static let qlmSourceStorageKey = "ncm_qlm_unblock_enabled"
     private static let smartKuwoStorageKey = "ncm_smart_kuwo_unblock_enabled"
     private static let gdSourceStorageKey = "ncm_gd_unblock_enabled"
     private static let customSourcesStorageKey = "ncm_custom_unblock_sources"
     private static let jsSourcesStorageKey = "ncm_js_unblock_sources"
     private static let authCookieKeychainKey = "ncm_auth_cookie"
+    static let builtInQLMServerURL = "https://api.qlm.org.cn"
 
     private(set) var client: NCMClient
     private(set) var accountProfile: AccountProfile?
@@ -82,7 +85,7 @@ final class NCMService {
 
     private var sessionInitialized = false
     private var sessionTask: Task<Void, Never>?
-    private var resolvedUnblockCache: [Int: (info: SongPlayInfo, cachedAt: Date)] = [:]
+    private var resolvedUnblockCache: [String: (info: SongPlayInfo, cachedAt: Date)] = [:]
     private let unblockCacheTTL: TimeInterval = 300
 
     var isLoggedIn: Bool {
@@ -107,6 +110,13 @@ final class NCMService {
     var isAutoUnblockEnabled: Bool {
         didSet {
             UserDefaults.standard.set(isAutoUnblockEnabled, forKey: Self.autoUnblockStorageKey)
+            rebuildUnblockConfiguration()
+        }
+    }
+
+    var isQLMSourceEnabled: Bool {
+        didSet {
+            UserDefaults.standard.set(isQLMSourceEnabled, forKey: Self.qlmSourceStorageKey)
             rebuildUnblockConfiguration()
         }
     }
@@ -153,6 +163,12 @@ final class NCMService {
             self.isAutoUnblockEnabled = UserDefaults.standard.bool(forKey: Self.autoUnblockStorageKey)
         } else {
             self.isAutoUnblockEnabled = true
+        }
+
+        if UserDefaults.standard.object(forKey: Self.qlmSourceStorageKey) != nil {
+            self.isQLMSourceEnabled = UserDefaults.standard.bool(forKey: Self.qlmSourceStorageKey)
+        } else {
+            self.isQLMSourceEnabled = true
         }
 
         if UserDefaults.standard.object(forKey: Self.smartKuwoStorageKey) != nil {
@@ -506,13 +522,17 @@ final class NCMService {
             manager.register(ServerUnblockSource(serverUrl: trimmedServer, mode: .ncmget))
         }
 
-        if isSmartKuwoEnabled {
-            manager.register(SmartKuwoUnblockSource(expectedDurationSeconds: expectedDurationSeconds))
-            manager.register(OuterCDNUnblockSource())
+        if isQLMSourceEnabled {
+            manager.register(ServerUnblockSource(name: "七零喵", serverUrl: Self.builtInQLMServerURL, mode: .match))
         }
 
         if isGDSourceEnabled {
-            manager.register(ServerUnblockSource.gd())
+            manager.register(ServerUnblockSource.gd(name: "GD音乐台"))
+        }
+
+        if isSmartKuwoEnabled {
+            manager.register(SmartKuwoUnblockSource(expectedDurationSeconds: expectedDurationSeconds))
+            manager.register(OuterCDNUnblockSource())
         }
 
         return manager
@@ -622,6 +642,50 @@ final class NCMService {
             }
         }
 
+        if isQLMSourceEnabled {
+            let source = ServerUnblockSource(name: "七零喵", serverUrl: Self.builtInQLMServerURL, mode: .match)
+            do {
+                let res = try await source.match(id: songId, title: songName, artist: artistName, quality: quality)
+                items.append(UnblockDiagnosticItem(
+                    sourceName: source.name,
+                    platformKey: "",
+                    success: !res.url.isEmpty,
+                    detail: res.url.isEmpty ? "返回空 URL（服务端可能不可用或未收录）" : res.url,
+                    url: res.url
+                ))
+            } catch {
+                items.append(UnblockDiagnosticItem(
+                    sourceName: source.name,
+                    platformKey: "",
+                    success: false,
+                    detail: error.localizedDescription,
+                    url: ""
+                ))
+            }
+        }
+
+        if isGDSourceEnabled {
+            let source = ServerUnblockSource.gd(name: "GD音乐台")
+            do {
+                let res = try await source.match(id: songId, title: songName, artist: artistName, quality: quality)
+                items.append(UnblockDiagnosticItem(
+                    sourceName: source.name,
+                    platformKey: "",
+                    success: !res.url.isEmpty,
+                    detail: res.url.isEmpty ? "返回空 URL（服务端可能不可用或未收录）" : res.url,
+                    url: res.url
+                ))
+            } catch {
+                items.append(UnblockDiagnosticItem(
+                    sourceName: source.name,
+                    platformKey: "",
+                    success: false,
+                    detail: error.localizedDescription,
+                    url: ""
+                ))
+            }
+        }
+
         if isSmartKuwoEnabled {
             let kuwoSource = SmartKuwoUnblockSource(expectedDurationSeconds: durationSec)
             do {
@@ -656,28 +720,6 @@ final class NCMService {
             } catch {
                 items.append(UnblockDiagnosticItem(
                     sourceName: outerSource.name,
-                    platformKey: "",
-                    success: false,
-                    detail: error.localizedDescription,
-                    url: ""
-                ))
-            }
-        }
-
-        if isGDSourceEnabled {
-            let source = ServerUnblockSource.gd()
-            do {
-                let res = try await source.match(id: songId, title: songName, artist: artistName, quality: quality)
-                items.append(UnblockDiagnosticItem(
-                    sourceName: source.name,
-                    platformKey: "",
-                    success: !res.url.isEmpty,
-                    detail: res.url.isEmpty ? "返回空 URL（服务端可能不可用或未收录）" : res.url,
-                    url: res.url
-                ))
-            } catch {
-                items.append(UnblockDiagnosticItem(
-                    sourceName: source.name,
                     platformKey: "",
                     success: false,
                     detail: error.localizedDescription,
@@ -912,7 +954,8 @@ final class NCMService {
     }
 
     func invalidateCachedPlayURL(for songId: Int) {
-        resolvedUnblockCache.removeValue(forKey: songId)
+        let prefix = "\(songId)_"
+        resolvedUnblockCache = resolvedUnblockCache.filter { !$0.key.hasPrefix(prefix) }
     }
 
     func fetchSongPlayInfo(
@@ -924,38 +967,66 @@ final class NCMService {
     ) async throws -> SongPlayInfo? {
         await ensureSession()
         let chosenLevel = level ?? preferredQuality
-        let v1Resp = try? await client.songUrlV1(ids: [id], level: chosenLevel)
-        let officialInfo = v1Resp.flatMap { Self.extractPlayInfo(from: $0) }
 
-        if let officialInfo, !officialInfo.isFreeTrial {
+        var resolved = await resolveSongPlayInfoForLevel(
+            id: id,
+            level: chosenLevel,
+            songTitle: songTitle,
+            artistName: artistName,
+            durationSeconds: durationSeconds
+        )
+
+        // 与 Mac 版同步：原音质失败或仅拿到试听时降级 standard 完整重试，仍为空则保留原试听兜底
+        if (resolved == nil || resolved?.isFreeTrial == true), chosenLevel != .standard {
+            let trialFallback = resolved
+            let standardResolved = await resolveSongPlayInfoForLevel(
+                id: id,
+                level: .standard,
+                songTitle: songTitle,
+                artistName: artistName,
+                durationSeconds: durationSeconds
+            )
+            if let standardResolved {
+                resolved = standardResolved
+            } else if let trialFallback {
+                resolved = trialFallback
+            }
+        }
+
+        return resolved
+    }
+
+    private func resolveSongPlayInfoForLevel(
+        id: Int,
+        level: SoundQualityType,
+        songTitle: String?,
+        artistName: String?,
+        durationSeconds: Int
+    ) async -> SongPlayInfo? {
+        let v1Resp = try? await client.songUrlV1(ids: [id], level: level)
+        let officialInfo = v1Resp.flatMap { Self.extractPlayInfo(from: $0) }
+        let isSnippet = officialInfo == nil || officialInfo?.isFreeTrial == true
+
+        if !isSnippet {
             return officialInfo
         }
 
-        // Standard bitrate fallback if chosenLevel was higher than standard
-        // (avoids hitting third-party unblock sources for non-VIP songs free at standard quality)
-        if chosenLevel != .standard,
-           let standardResp = try? await client.songUrlV1(ids: [id], level: .standard),
-           let standardInfo = Self.extractPlayInfo(from: standardResp),
-           !standardInfo.isFreeTrial {
-            return standardInfo
-        }
-
-        // VIP snippet (freeTrialInfo or freeTimeTrialPrivilege.remainTime > 0) or empty URL:
-        // resolve full-length track using our UnblockManager pipeline (like glMusic / glMusicRust).
+        // 检测到试听或空链接：启动智能换源（按队列优先级 + URL/时长校验）
         if isAutoUnblockEnabled,
            let unblocked = await resolveWithUnblockManager(
                id: id,
                title: songTitle,
                artist: artistName,
                durationSeconds: durationSeconds,
-               preferredLevel: chosenLevel
+               preferredLevel: level
            ) {
             return unblocked
         }
 
-        if let legacyResp = try? await client.songUrl(ids: [id], br: 320_000),
-           let legacyInfo = Self.extractPlayInfo(from: legacyResp),
-           !legacyInfo.isFreeTrial {
+        // 官方 V1 与换源均未拿到链接时，兜底旧版 320K 接口
+        if officialInfo == nil,
+           let legacyResp = try? await client.songUrl(ids: [id], br: 320_000),
+           let legacyInfo = Self.extractPlayInfo(from: legacyResp) {
             return legacyInfo
         }
 
@@ -970,7 +1041,8 @@ final class NCMService {
         preferredLevel: SoundQualityType
     ) async -> SongPlayInfo? {
         let now = Date()
-        if let cached = resolvedUnblockCache[id],
+        let cacheKey = "\(id)_\(preferredLevel.rawValue)"
+        if let cached = resolvedUnblockCache[cacheKey],
            now.timeIntervalSince(cached.cachedAt) < unblockCacheTTL {
             return cached.info
         }
@@ -990,37 +1062,92 @@ final class NCMService {
         let manager = buildUnblockManager(expectedDurationSeconds: resolvedDuration)
         guard !manager.sources.isEmpty else { return nil }
 
-        let targetQualities: [String]
-        switch preferredLevel {
-        case .standard:
-            targetQualities = ["128"]
-        case .exhigh:
-            targetQualities = ["320"]
-        default:
-            targetQualities = ["flac", "320"]
+        let expectedDuration = Double(resolvedDuration)
+        let validator: @Sendable (String) async -> Bool = { urlString in
+            guard Self.isPlayableRemoteURL(urlString) else { return false }
+            return await Self.isFullLength(urlString: urlString, expectedDuration: expectedDuration)
         }
 
-        for quality in targetQualities {
-            if let result = await manager.match(
+        let targetQuality = Self.unblockQualityString(for: preferredLevel)
+        var matched = await manager.matchVerified(
+            id: id,
+            title: resolvedTitle,
+            artist: resolvedArtist,
+            quality: targetQuality,
+            validator: validator
+        )
+        if matched == nil, targetQuality != "320" {
+            matched = await manager.matchVerified(
                 id: id,
                 title: resolvedTitle,
                 artist: resolvedArtist,
-                quality: quality
-            ),
-               !result.url.isEmpty,
-               let url = Self.playableURL(from: result.url, allowHTTP: true) {
-                let info = SongPlayInfo(
-                    url: url,
-                    isUnblocked: true,
-                    sourcePlatform: result.platform,
-                    isFreeTrial: false,
-                    freeTrialSeconds: nil
-                )
-                resolvedUnblockCache[id] = (info: info, cachedAt: now)
-                return info
-            }
+                quality: "320",
+                validator: validator
+            )
         }
-        return nil
+
+        guard let result = matched,
+              let url = Self.normalizeAudioURL(result.url) else {
+            return nil
+        }
+
+        let info = SongPlayInfo(
+            url: url,
+            isUnblocked: true,
+            sourcePlatform: result.platform,
+            isFreeTrial: false,
+            freeTrialSeconds: nil
+        )
+        resolvedUnblockCache[cacheKey] = (info: info, cachedAt: now)
+        return info
+    }
+
+    /// 换源音质映射（与 Mac 版一致）
+    nonisolated static func unblockQualityString(for quality: SoundQualityType) -> String {
+        switch quality {
+        case .standard:
+            return "128"
+        case .exhigh:
+            return "320"
+        case .lossless:
+            return "flac"
+        case .hires, .jyeffect, .sky, .jymaster:
+            return "999"
+        }
+    }
+
+    /// 远程播放链接基础合法性校验（与 Mac 版一致）
+    nonisolated static func isPlayableRemoteURL(_ raw: String) -> Bool {
+        let trimmed = raw.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !trimmed.isEmpty,
+              let url = URL(string: trimmed),
+              let scheme = url.scheme?.lowercased(),
+              scheme == "http" || scheme == "https",
+              let host = url.host, !host.isEmpty else {
+            return false
+        }
+        return true
+    }
+
+    /// 换源链接时长校验：明显短于歌曲时长判定为试听片段；读不到时长则放行（与 Mac 版一致）
+    nonisolated static func isFullLength(urlString: String, expectedDuration: Double) async -> Bool {
+        guard expectedDuration > 60, let url = URL(string: urlString) else { return true }
+        let asset = AVURLAsset(url: url)
+        let duration = try? await asset.load(.duration)
+        guard let seconds = duration?.seconds, seconds.isFinite, seconds > 0 else { return true }
+        return seconds >= expectedDuration * 0.8
+    }
+
+    /// 音频 URL 规范化：网易云音乐域名升级 HTTPS，第三方直链保持原协议（与 Mac 版一致）
+    nonisolated static func normalizeAudioURL(_ raw: String) -> URL? {
+        let trimmed = raw.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !trimmed.isEmpty, let url = URL(string: trimmed) else { return nil }
+        if url.scheme?.lowercased() == "http",
+           let host = url.host?.lowercased(),
+           host.hasSuffix(".music.126.net") || host == "music.126.net" {
+            return NCMFormatters.httpsURL(from: trimmed) ?? url
+        }
+        return url
     }
 
     func fetchSongDetail(id: Int) async throws -> NCMSong? {

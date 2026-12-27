@@ -329,10 +329,13 @@ struct AccountAndUnblockSheet: View {
         Section {
             Toggle("自动匹配可用音源", isOn: $service.isAutoUnblockEnabled)
 
-            Toggle("内置酷我智能匹配（防翻唱/校验时长）", isOn: $service.isSmartKuwoEnabled)
+            Toggle("内置七零喵音源", isOn: $service.isQLMSourceEnabled)
                 .disabled(!ncmService.isAutoUnblockEnabled)
 
             Toggle("内置 GD 音乐台音源", isOn: $service.isGDSourceEnabled)
+                .disabled(!ncmService.isAutoUnblockEnabled)
+
+            Toggle("内置酷我智能匹配（防翻唱/校验时长）", isOn: $service.isSmartKuwoEnabled)
                 .disabled(!ncmService.isAutoUnblockEnabled)
 
             if !ncmService.jsScriptSources.isEmpty {
@@ -441,7 +444,7 @@ struct AccountAndUnblockSheet: View {
         } header: {
             Text("VIP / 灰色歌曲音源解锁（当前 \(ncmService.activeUnblockSourceNames.count) 个启用）")
         } footer: {
-            Text("匹配优先级：JS 插件 → 自定义 HTTP → 后端解灰(match/ncmget) → 酷我智能匹配 → GD 音乐台。注意：内置酷我与 GD 音乐台均为外部公共接口，如不可用可导入洛雪 .js 音源、自定义 HTTP 音源或配置后端服务。")
+            Text("匹配优先级：JS 插件 → 自定义 HTTP → 后端解灰(match/ncmget) → 七零喵 → GD 音乐台 → 酷我智能匹配。注意：内置音源均为外部公共接口，如不可用可导入洛雪 .js 音源、自定义 HTTP 音源或配置后端服务。")
         }
         .frostedListRowBackground()
     }

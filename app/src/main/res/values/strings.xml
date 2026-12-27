@@ -1,0 +1,5 @@
+<resources>
+    <string name="app_name">glMusic</string>
+    <string name="widget_name">glMusic 播放控制</string>
+    <string name="widget_description">实时显示当前播放歌曲、专辑封面与快捷播控</string>
+</resources>

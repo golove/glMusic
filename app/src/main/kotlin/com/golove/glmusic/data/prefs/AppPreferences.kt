@@ -34,6 +34,7 @@ class AppPreferences(private val context: Context) {
         val SOUND_QUALITY = stringPreferencesKey("sound_quality")
         val PLAYBACK_MODE = stringPreferencesKey("playback_mode")
         val AUTO_UNBLOCK_ENABLED = booleanPreferencesKey("auto_unblock_enabled")
+        val QLM_SOURCE_ENABLED = booleanPreferencesKey("qlm_source_enabled")
         val SMART_KUWO_ENABLED = booleanPreferencesKey("smart_kuwo_enabled")
         val GD_SOURCE_ENABLED = booleanPreferencesKey("gd_source_enabled")
         val CUSTOM_UNBLOCK_SOURCES_JSON = stringPreferencesKey("custom_unblock_sources_json")
@@ -63,6 +64,10 @@ class AppPreferences(private val context: Context) {
 
     val autoUnblockEnabledFlow: Flow<Boolean> = context.dataStore.data.map { prefs ->
         prefs[Keys.AUTO_UNBLOCK_ENABLED] ?: true
+    }
+
+    val qlmSourceEnabledFlow: Flow<Boolean> = context.dataStore.data.map { prefs ->
+        prefs[Keys.QLM_SOURCE_ENABLED] ?: true
     }
 
     val smartKuwoEnabledFlow: Flow<Boolean> = context.dataStore.data.map { prefs ->
@@ -119,6 +124,10 @@ class AppPreferences(private val context: Context) {
 
     suspend fun setAutoUnblockEnabled(enabled: Boolean) {
         context.dataStore.edit { it[Keys.AUTO_UNBLOCK_ENABLED] = enabled }
+    }
+
+    suspend fun setQlmSourceEnabled(enabled: Boolean) {
+        context.dataStore.edit { it[Keys.QLM_SOURCE_ENABLED] = enabled }
     }
 
     suspend fun setSmartKuwoEnabled(enabled: Boolean) {

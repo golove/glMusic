@@ -1,11 +1,13 @@
 package com.golove.glmusic.network
 
+import android.media.MediaMetadataRetriever
 import com.golove.glmusic.model.CustomUnblockSourceConfig
 import com.golove.glmusic.model.SongPlayInfo
 import com.golove.glmusic.model.SoundQuality
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.suspendCancellableCoroutine
 import kotlinx.coroutines.withContext
+import kotlinx.coroutines.withTimeoutOrNull
 import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.JsonPrimitive
@@ -23,6 +25,7 @@ import okhttp3.Request
 import okhttp3.RequestBody.Companion.toRequestBody
 import okhttp3.Response
 import java.io.IOException
+import java.net.URI
 import java.net.URLEncoder
 import java.nio.charset.StandardCharsets
 import java.util.concurrent.ConcurrentHashMap
@@ -284,7 +287,7 @@ class SmartKuwoUnblockSource(
         val keyword = "$title $artist".trim()
         val encodedKw = UnblockHttpSupport.encodeQuery(keyword)
         val br = when (quality.lowercase()) {
-            "flac", "lossless", "hires" -> "1"
+            "flac", "lossless", "hires", "999", "740" -> "1"
             "128", "128000", "standard" -> "7"
             else -> "5"
         }
@@ -385,7 +388,7 @@ class SmartKuwoUnblockSource(
     suspend fun resolveKuwoRID(rid: String, quality: String): String? {
         val cleanRid = rid.removePrefix("MUSIC_")
         val br = when (quality.lowercase()) {
-            "flac", "lossless", "hires" -> "2000kflac"
+            "flac", "lossless", "hires", "999", "740" -> "2000kflac"
             "128", "128000", "standard" -> "128kmp3"
             else -> "320kmp3"
         }
@@ -430,7 +433,7 @@ class SmartKuwoUnblockSource(
 
         // 3. Fallback resolver
         val q = when (quality.lowercase()) {
-            "flac", "lossless", "hires" -> "flac"
+            "flac", "lossless", "hires", "999", "740" -> "flac"
             "128", "128000", "standard" -> "128k"
             else -> "320k"
         }
@@ -483,6 +486,48 @@ class OuterCDNUnblockSource(
     }
 }
 
+/**
+ * 后端 /song/url/match 协议音源（内置七零喵，与 Mac 版 ServerUnblockSource(.match) 一致）
+ */
+class ServerMatchUnblockSource(
+    override val name: String = "七零喵",
+    private val serverUrl: String = BUILT_IN_QLM_URL
+) : UnblockSource {
+    override suspend fun match(
+        id: Long,
+        title: String?,
+        artist: String?,
+        durationSec: Int,
+        quality: String
+    ): UnblockResult? {
+        val base = serverUrl.trim().trimEnd('/')
+        if (base.isEmpty()) return null
+        val url = "$base/song/url/match?id=$id"
+        val req = Request.Builder()
+            .url(url)
+            .get()
+            .header("User-Agent", "Mozilla/5.0 (Linux; Android 14)")
+            .build()
+        val resp = UnblockHttpSupport.execute(req) ?: return null
+        if (resp.statusCode !in 200..299) return null
+        val jsonObj = UnblockHttpSupport.parseJsonObject(resp.body) ?: return null
+        val proxyUrl = with(UnblockHttpSupport) { jsonObj.str("proxyUrl") }
+            ?: with(UnblockHttpSupport) { (jsonObj["data"] as? JsonObject)?.str("proxyUrl") }
+        val dataUrl = with(UnblockHttpSupport) { jsonObj.str("data") }
+            ?: with(UnblockHttpSupport) { (jsonObj["data"] as? JsonObject)?.str("url") }
+            ?: with(UnblockHttpSupport) { jsonObj.str("url") }
+        val finalUrl = proxyUrl?.takeIf { it.isNotBlank() } ?: dataUrl.orEmpty()
+        if (finalUrl.startsWith("http://") || finalUrl.startsWith("https://")) {
+            return UnblockResult(url = finalUrl, quality = quality, platform = name)
+        }
+        return null
+    }
+
+    companion object {
+        const val BUILT_IN_QLM_URL = "https://api.qlm.org.cn"
+    }
+}
+
 class GDStudioUnblockSource(
     override val name: String = "GD音乐台"
 ) : UnblockSource {
@@ -513,22 +558,136 @@ class GDStudioUnblockSource(
     }
 }
 
+/**
+ * 换源链接合法性与时长校验（与 Mac 版 NetworkAPI.isPlayableRemoteURL / isFullLength / normalizeAudioURL 对齐）
+ */
+object UnblockUrlVerifier {
+    fun isPlayableRemoteUrl(raw: String): Boolean {
+        val trimmed = raw.trim()
+        if (trimmed.isEmpty()) return false
+        return runCatching {
+            val uri = URI(trimmed)
+            val scheme = uri.scheme?.lowercase()
+            (scheme == "http" || scheme == "https") && !uri.host.isNullOrBlank()
+        }.getOrDefault(false)
+    }
+
+    fun normalizeAudioUrl(raw: String): String {
+        val trimmed = raw.trim()
+        if (trimmed.isEmpty()) return trimmed
+        return runCatching {
+            val uri = URI(trimmed)
+            val scheme = uri.scheme?.lowercase()
+            val host = uri.host?.lowercase().orEmpty()
+            if (scheme == "http" && (host.endsWith(".music.126.net") || host == "music.126.net")) {
+                "https://" + trimmed.removePrefix("http://")
+            } else {
+                trimmed
+            }
+        }.getOrDefault(trimmed)
+    }
+
+    /**
+     * 换源链接时长校验：明显短于歌曲时长（< 80%）判定为试听片段；读不到时长则放行
+     */
+    suspend fun isFullLength(urlString: String, expectedDurationSec: Int): Boolean {
+        if (expectedDurationSec <= 60) return true
+        if (!isPlayableRemoteUrl(urlString)) return false
+        return withTimeoutOrNull(4_500L) {
+            withContext(Dispatchers.IO) {
+                val retriever = MediaMetadataRetriever()
+                try {
+                    retriever.setDataSource(
+                        urlString,
+                        mapOf("User-Agent" to "Mozilla/5.0 (Linux; Android 14)")
+                    )
+                    val durationMs = retriever
+                        .extractMetadata(MediaMetadataRetriever.METADATA_KEY_DURATION)
+                        ?.toLongOrNull()
+                    if (durationMs == null || durationMs <= 0L) {
+                        true
+                    } else {
+                        (durationMs / 1000.0) >= expectedDurationSec * 0.8
+                    }
+                } catch (_: Throwable) {
+                    // 读不到时长则放行（与 Mac 版 AVURLAsset 兜底一致）
+                    true
+                } finally {
+                    runCatching { retriever.release() }
+                }
+            }
+        } ?: true
+    }
+}
+
 class UnblockManager(
-    private val cacheTtlMs: Long = 300_000L
+    private val cacheTtlMs: Long = 300_000L,
+    private val urlValidator: suspend (url: String, expectedDurationSec: Int) -> Boolean = { url, dur ->
+        UnblockUrlVerifier.isPlayableRemoteUrl(url) && UnblockUrlVerifier.isFullLength(url, dur)
+    }
 ) {
     private data class CachedEntry(
         val info: SongPlayInfo,
         val cachedAtMs: Long
     )
 
-    private val cache = ConcurrentHashMap<Long, CachedEntry>()
+    private val cache = ConcurrentHashMap<String, CachedEntry>()
 
     fun invalidate(songId: Long) {
-        cache.remove(songId)
+        val prefix = "${songId}_"
+        cache.keys.removeIf { it.startsWith(prefix) }
     }
 
     fun clearCache() {
         cache.clear()
+    }
+
+    fun buildSources(
+        customSources: List<CustomUnblockSourceConfig>,
+        qlmSourceEnabled: Boolean = true,
+        gdSourceEnabled: Boolean = true,
+        smartKuwoEnabled: Boolean = true
+    ): List<UnblockSource> = buildList {
+        customSources.filter { it.isEnabled }.forEach { add(CustomHttpUnblockSource(it)) }
+        if (qlmSourceEnabled) {
+            add(ServerMatchUnblockSource())
+        }
+        if (gdSourceEnabled) {
+            add(GDStudioUnblockSource())
+        }
+        if (smartKuwoEnabled) {
+            add(SmartKuwoUnblockSource())
+            add(OuterCDNUnblockSource())
+        }
+    }
+
+    /**
+     * 按优先级尝试所有音源，validator 不通过（如试听片段或无效链接）则继续下一个（与 Mac 版 matchVerified 一致）
+     */
+    suspend fun matchVerified(
+        sources: List<UnblockSource>,
+        songId: Long,
+        title: String?,
+        artist: String?,
+        durationSec: Int,
+        quality: String
+    ): UnblockResult? {
+        for (source in sources) {
+            val result = runCatching {
+                source.match(
+                    id = songId,
+                    title = title,
+                    artist = artist,
+                    durationSec = durationSec,
+                    quality = quality
+                )
+            }.getOrNull()
+
+            if (result != null && result.url.isNotBlank() && urlValidator(result.url, durationSec)) {
+                return result
+            }
+        }
+        return null
     }
 
     suspend fun resolve(
@@ -538,50 +697,44 @@ class UnblockManager(
         durationSec: Int,
         preferredQuality: SoundQuality,
         customSources: List<CustomUnblockSourceConfig>,
-        smartKuwoEnabled: Boolean,
-        gdSourceEnabled: Boolean
+        qlmSourceEnabled: Boolean = true,
+        smartKuwoEnabled: Boolean = true,
+        gdSourceEnabled: Boolean = true
     ): SongPlayInfo? {
         val now = System.currentTimeMillis()
-        val cached = cache[songId]
+        val cacheKey = "${songId}_${preferredQuality.rawValue}"
+        val cached = cache[cacheKey]
         if (cached != null && now - cached.cachedAtMs < cacheTtlMs) {
             return cached.info
         }
 
-        val sources = buildList {
-            customSources.filter { it.isEnabled }.forEach { add(CustomHttpUnblockSource(it)) }
-            if (smartKuwoEnabled) {
-                add(SmartKuwoUnblockSource())
-                add(OuterCDNUnblockSource())
-            }
-            if (gdSourceEnabled) {
-                add(GDStudioUnblockSource())
-            }
-        }
+        val sources = buildSources(
+            customSources = customSources,
+            qlmSourceEnabled = qlmSourceEnabled,
+            gdSourceEnabled = gdSourceEnabled,
+            smartKuwoEnabled = smartKuwoEnabled
+        )
         if (sources.isEmpty()) return null
 
         for (quality in preferredQuality.targetUnblockQualities) {
-            for (source in sources) {
-                val result = runCatching {
-                    source.match(
-                        id = songId,
-                        title = title,
-                        artist = artist,
-                        durationSec = durationSec,
-                        quality = quality
-                    )
-                }.getOrNull()
-
-                if (result != null && result.url.isNotBlank()) {
-                    val info = SongPlayInfo(
-                        url = result.url,
-                        isUnblocked = true,
-                        sourcePlatform = result.platform,
-                        isFreeTrial = false,
-                        freeTrialSeconds = null
-                    )
-                    cache[songId] = CachedEntry(info = info, cachedAtMs = System.currentTimeMillis())
-                    return info
-                }
+            val result = matchVerified(
+                sources = sources,
+                songId = songId,
+                title = title,
+                artist = artist,
+                durationSec = durationSec,
+                quality = quality
+            )
+            if (result != null) {
+                val info = SongPlayInfo(
+                    url = UnblockUrlVerifier.normalizeAudioUrl(result.url),
+                    isUnblocked = true,
+                    sourcePlatform = result.platform,
+                    isFreeTrial = false,
+                    freeTrialSeconds = null
+                )
+                cache[cacheKey] = CachedEntry(info = info, cachedAtMs = System.currentTimeMillis())
+                return info
             }
         }
         return null

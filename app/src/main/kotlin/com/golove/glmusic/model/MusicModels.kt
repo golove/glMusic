@@ -266,13 +266,14 @@ enum class SoundQuality(
     STANDARD("standard", "标准", "128"),
     EXHIGH("exhigh", "极高", "320"),
     LOSSLESS("lossless", "无损", "flac"),
-    HIRES("hires", "Hi-Res", "flac");
+    HIRES("hires", "Hi-Res", "999");
 
     val targetUnblockQualities: List<String>
         get() = when (this) {
-            STANDARD -> listOf("128")
+            STANDARD -> listOf("128", "320")
             EXHIGH -> listOf("320")
-            LOSSLESS, HIRES -> listOf("flac", "320")
+            LOSSLESS -> listOf("flac", "320")
+            HIRES -> listOf("999", "320")
         }
 
     companion object {

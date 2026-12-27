@@ -98,6 +98,7 @@ fun AccountAndUnblockSheet(
     val profile by container.ncmService.accountProfile.collectAsStateWithLifecycle()
     val soundQuality by container.preferences.soundQualityFlow.collectAsStateWithLifecycle(SoundQuality.EXHIGH)
     val autoUnblock by container.preferences.autoUnblockEnabledFlow.collectAsStateWithLifecycle(true)
+    val qlmSource by container.preferences.qlmSourceEnabledFlow.collectAsStateWithLifecycle(true)
     val smartKuwo by container.preferences.smartKuwoEnabledFlow.collectAsStateWithLifecycle(true)
     val gdSource by container.preferences.gdSourceEnabledFlow.collectAsStateWithLifecycle(true)
     val customSources by container.preferences.customUnblockSourcesFlow.collectAsStateWithLifecycle(emptyList())
@@ -535,17 +536,23 @@ fun AccountAndUnblockSheet(
                         subtitle = "当遇 VIP / 版权受限歌曲时自动匹配可用音源",
                         checked = autoUnblock,
                         onCheckedChange = { enabled ->
-                            scope.launch { container.preferences.setAutoUnblockEnabled(enabled) }
+                            scope.launch {
+                                container.preferences.setAutoUnblockEnabled(enabled)
+                                container.ncmService.clearUnblockCache()
+                            }
                         }
                     )
                     HorizontalDivider(color = palette.divider)
                     SettingToggleRow(
-                        title = "酷我智能匹配",
-                        subtitle = "内置防翻唱与时长校验 + 网易云外链探测",
-                        checked = smartKuwo,
+                        title = "七零喵",
+                        subtitle = "内置优先解灰通道（api.qlm.org.cn）",
+                        checked = qlmSource,
                         enabled = autoUnblock,
                         onCheckedChange = { enabled ->
-                            scope.launch { container.preferences.setSmartKuwoEnabled(enabled) }
+                            scope.launch {
+                                container.preferences.setQlmSourceEnabled(enabled)
+                                container.ncmService.clearUnblockCache()
+                            }
                         }
                     )
                     HorizontalDivider(color = palette.divider)
@@ -555,7 +562,23 @@ fun AccountAndUnblockSheet(
                         checked = gdSource,
                         enabled = autoUnblock,
                         onCheckedChange = { enabled ->
-                            scope.launch { container.preferences.setGdSourceEnabled(enabled) }
+                            scope.launch {
+                                container.preferences.setGdSourceEnabled(enabled)
+                                container.ncmService.clearUnblockCache()
+                            }
+                        }
+                    )
+                    HorizontalDivider(color = palette.divider)
+                    SettingToggleRow(
+                        title = "酷我智能匹配",
+                        subtitle = "备用通道：内置防翻唱与时长校验 + 网易云外链探测",
+                        checked = smartKuwo,
+                        enabled = autoUnblock,
+                        onCheckedChange = { enabled ->
+                            scope.launch {
+                                container.preferences.setSmartKuwoEnabled(enabled)
+                                container.ncmService.clearUnblockCache()
+                            }
                         }
                     )
 

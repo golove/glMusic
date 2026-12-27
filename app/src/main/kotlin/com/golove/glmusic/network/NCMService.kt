@@ -493,6 +493,10 @@ class NCMService(
         unblockManager.invalidate(songId)
     }
 
+    fun clearUnblockCache() {
+        unblockManager.clearCache()
+    }
+
     suspend fun fetchSongPlayInfo(
         song: NCMSong,
         preferredQuality: SoundQuality? = null
@@ -503,23 +507,32 @@ class NCMService(
         client.ensureAnonymousSession()
         val chosenQuality = preferredQuality ?: preferences.soundQualityFlow.first()
 
-        // 1. Official song/enhance/player/url/v1 at preferredQuality
-        val v1Resp = runCatching { requestSongUrlV1(songId, chosenQuality) }.getOrNull()
+        var resolved = resolveSongPlayInfoForQuality(song, songId, chosenQuality)
+
+        // 与 Mac 版同步：原音质为空或仅拿到试听时降级 standard 完整重试，standard 为空则保留原试听兜底
+        if ((resolved == null || resolved.isFreeTrial) && chosenQuality != SoundQuality.STANDARD) {
+            val trialFallback = resolved
+            val standardResolved = resolveSongPlayInfoForQuality(song, songId, SoundQuality.STANDARD)
+            resolved = standardResolved ?: trialFallback
+        }
+
+        return resolved
+    }
+
+    private suspend fun resolveSongPlayInfoForQuality(
+        song: NCMSong,
+        songId: Long,
+        quality: SoundQuality
+    ): SongPlayInfo? {
+        // 1. Official song/enhance/player/url/v1 at requested quality
+        val v1Resp = runCatching { requestSongUrlV1(songId, quality) }.getOrNull()
         val officialInfo = v1Resp?.let(::extractPlayInfo)
-        if (officialInfo != null && !officialInfo.isFreeTrial) {
+        val isSnippet = officialInfo == null || officialInfo.isFreeTrial
+        if (!isSnippet) {
             return officialInfo
         }
 
-        // 2. Standard fallback if preferredQuality != STANDARD
-        if (chosenQuality != SoundQuality.STANDARD) {
-            val stdResp = runCatching { requestSongUrlV1(songId, SoundQuality.STANDARD) }.getOrNull()
-            val stdInfo = stdResp?.let(::extractPlayInfo)
-            if (stdInfo != null && !stdInfo.isFreeTrial) {
-                return stdInfo
-            }
-        }
-
-        // 3. Auto-unblock pipeline
+        // 2. Smart unblock pipeline (Custom -> 七零喵 -> GD -> Kuwo/OuterCDN) with URL + duration validation
         val autoUnblock = preferences.autoUnblockEnabledFlow.first()
         if (autoUnblock) {
             var resolvedTitle = song.name.trim()
@@ -534,6 +547,7 @@ class NCMService(
             }
 
             val customSources = preferences.customUnblockSourcesFlow.first()
+            val qlmSource = preferences.qlmSourceEnabledFlow.first()
             val smartKuwo = preferences.smartKuwoEnabledFlow.first()
             val gdSource = preferences.gdSourceEnabledFlow.first()
 
@@ -542,31 +556,34 @@ class NCMService(
                 title = resolvedTitle,
                 artist = resolvedArtist,
                 durationSec = resolvedDurationSec,
-                preferredQuality = chosenQuality,
+                preferredQuality = quality,
                 customSources = customSources,
+                qlmSourceEnabled = qlmSource,
                 smartKuwoEnabled = smartKuwo,
                 gdSourceEnabled = gdSource
             )
             if (unblocked != null) return unblocked
         }
 
-        // 4. Legacy song/enhance/player/url fallback
-        val legacyResp = runCatching {
-            client.request(
-                uri = "/api/song/enhance/player/url",
-                data = mapOf(
-                    "ids" to "[\"$songId\"]",
-                    "br" to 320000
-                ),
-                crypto = CryptoMode.EAPI
-            )
-        }.getOrNull()
-        val legacyInfo = legacyResp?.let(::extractPlayInfo)
-        if (legacyInfo != null && !legacyInfo.isFreeTrial) {
-            return legacyInfo
+        // 3. Legacy song/enhance/player/url fallback when V1 + unblock returned empty URL
+        if (officialInfo == null) {
+            val legacyResp = runCatching {
+                client.request(
+                    uri = "/api/song/enhance/player/url",
+                    data = mapOf(
+                        "ids" to "[\"$songId\"]",
+                        "br" to 320000
+                    ),
+                    crypto = CryptoMode.EAPI
+                )
+            }.getOrNull()
+            val legacyInfo = legacyResp?.let(::extractPlayInfo)
+            if (legacyInfo != null) {
+                return legacyInfo
+            }
         }
 
-        // 5. Return official free-trial snippet if nothing else succeeded
+        // 4. Return official free-trial snippet if nothing else succeeded
         return officialInfo
     }
 

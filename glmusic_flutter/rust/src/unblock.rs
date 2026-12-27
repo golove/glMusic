@@ -388,6 +388,54 @@ async fn try_match_outer_cdn(http_client: &reqwest::Client, id: i64) -> Option<S
     None
 }
 
+pub async fn try_match_qlm(http_client: &reqwest::Client, id: i64) -> Option<String> {
+    let url = format!("https://api.qlm.org.cn/song/url/match?id={id}");
+    let resp = http_client
+        .get(&url)
+        .header(
+            "User-Agent",
+            "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36",
+        )
+        .timeout(std::time::Duration::from_secs(5))
+        .send()
+        .await
+        .ok()?;
+
+    if !resp.status().is_success() {
+        return None;
+    }
+
+    let text = resp.text().await.ok()?;
+    let json = serde_json::from_str::<Value>(text.trim()).ok()?;
+    let proxy = json
+        .get("proxyUrl")
+        .and_then(|v| v.as_str())
+        .or_else(|| {
+            json.get("data")
+                .and_then(|d| d.get("proxyUrl"))
+                .and_then(|v| v.as_str())
+        })
+        .unwrap_or("");
+    let url_str = if !proxy.is_empty() {
+        proxy
+    } else {
+        json.get("data")
+            .and_then(|v| v.as_str())
+            .or_else(|| {
+                json.get("data")
+                    .and_then(|d| d.get("url"))
+                    .and_then(|v| v.as_str())
+            })
+            .or_else(|| json.get("url").and_then(|v| v.as_str()))
+            .unwrap_or("")
+    };
+    if url_str.starts_with("http://") || url_str.starts_with("https://") {
+        return Some(normalize_url(url_str));
+    }
+
+    None
+}
+
 pub async fn try_match_gdstudio(http_client: &reqwest::Client, id: i64, quality: &str) -> Option<String> {
     let br = if quality.ends_with("000") {
         &quality[..quality.len() - 3]
@@ -431,7 +479,7 @@ pub async fn try_match_gdstudio(http_client: &reqwest::Client, id: i64, quality:
 }
 
 /// Match clean, authentic, original-artist audio stream for VIP / copyright restricted songs.
-/// Eliminates cover versions, karaoke accompaniments, DJ remixes, and partial clips.
+/// Synced with macOS glMusic priority: 七零喵 -> GD音乐台 -> Kuwo/oiapi/OuterCDN fallback.
 pub async fn match_unblock_url(
     http_client: &reqwest::Client,
     id: i64,
@@ -440,19 +488,17 @@ pub async fn match_unblock_url(
     expected_duration_sec: i64,
     quality: &str,
 ) -> Option<String> {
-    // Order mirrors the original Swift app: its default (and usually only)
-    // unblock source is GD direct by song id, tried first. The strict
-    // Kuwo title/artist/duration matching below rejects many legitimate
-    // songs (live versions, title variants, negative keywords in the
-    // original title), so it must not gate the GD lookup.
-    // 1. GDStudio direct by id (original app's default source)
+    // 1. Built-in 七零喵 (/song/url/match, macOS default top-priority source)
+    if let Some(url) = try_match_qlm(http_client, id).await {
+        return Some(url);
+    }
+
+    // 2. GDStudio direct by id (macOS second built-in source)
     if let Some(url) = try_match_gdstudio(http_client, id, quality).await {
         return Some(url);
     }
 
-    // 2-4. oiapi / Kuwo search / outer CDN in PARALLEL: serially they
-    // took 30s+ on a miss (oiapi alone loops n=1..=5), exceeding the
-    // Dart client's timeout so a found URL was discarded unseen.
+    // 3. Fallback: oiapi / Kuwo search / outer CDN in PARALLEL
     // Priority on completion: oiapi > kuwo > outer.
     if title.is_empty() {
         return try_match_outer_cdn(http_client, id).await;

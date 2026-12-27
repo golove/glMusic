@@ -385,9 +385,9 @@ class PlayerProvider extends ChangeNotifier {
   }
 
   bool _isSnippetDuration(Duration actual, Song song) {
-    return song.duration > 90000 &&
+    return song.duration > 60000 &&
         actual.inMilliseconds > 0 &&
-        actual.inMilliseconds < song.duration * 0.5;
+        actual.inMilliseconds < song.duration * 0.8;
   }
 
   /// Iterate URL candidates from diverse sources, silently probing
@@ -453,7 +453,7 @@ class PlayerProvider extends ChangeNotifier {
           continue;
         }
         Duration? probed;
-        if (song.duration > 90000) {
+        if (song.duration > 60000) {
           probed = await _audio.probeDuration(url);
           if (sessionId != _playSessionId) return false;
           debugPrint(

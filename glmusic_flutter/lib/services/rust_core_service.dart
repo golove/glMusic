@@ -422,17 +422,15 @@ class RustCoreService {
     return (null, null);
   }
 
-  /// Lazily yields playable-URL candidates from diverse sources:
-  /// core at requested quality, GD direct (several bitrates), Dart-side
-  /// Kuwo search+resolve, oiapi Kuwo, then core at standard quality.
+  /// Lazily yields playable-URL candidates aligned with macOS glMusic:
+  /// 1. Official NetEase songUrlV1 (+ legacy 320k fallback when empty)
+  /// 2. User-ordered unblock queue when autoUnblock is enabled
+  ///    (Custom JS/Service -> 七零喵 -> GD 音乐台 -> 酷我直连 -> oiapi 酷我),
+  ///    retrying at 320 when higher quality fails
+  /// 3. Standard quality retry (official + 128k fallback) when requested quality != standard
   ///
-  /// Diversity matters: an older core binary whose unblock chain fails
-  /// returns the NetEase outer-CDN trial snippet WITHOUT trial fields
-  /// and with a fabricated full-length `time`, so a candidate that
-  /// looks clean can still be a 5-second snippet. Callers must probe
-  /// the actual audio duration and move on to the next candidate when
-  /// it is a snippet (see PlayerProvider). GD can also be silently
-  /// down (HTTP 521 observed), so it must not be the only fallback.
+  /// Callers (PlayerProvider / DownloadProvider) probe actual audio duration
+  /// (>= 80% of expected duration) and move on to the next candidate on snippets.
   /// Each candidate is (url, spec, isTrialFlagged, sourceLabel).
   Stream<(String, AudioQualitySpec?, bool, String)> songUrlCandidates(
     int id, {
@@ -443,6 +441,8 @@ class RustCoreService {
     Set<String> excludeUrls = const {},
   }) async* {
     final seen = <String>{...excludeUrls};
+    final sourceSettings = SourceSettingsProvider();
+    await sourceSettings.ready;
 
     final core = await _fetchSongUrlFromCore(
       id,
@@ -450,10 +450,14 @@ class RustCoreService {
       name: name,
       artist: artist,
       duration: duration,
+      unblock: false,
     );
-    if (core.$1 != null && core.$1!.isNotEmpty && seen.add(core.$1!)) {
-      debugPrint('[Candidates] core/${quality.code} host=${Uri.tryParse(core.$1!)?.host} trial=${core.$3}');
-      yield (core.$1!, core.$2, core.$3, 'core/${quality.code}');
+    if (core.$1 != null && isPlayableRemoteUrl(core.$1!)) {
+      final normalized = normalizeAudioUrl(core.$1!);
+      if (seen.add(normalized)) {
+        debugPrint('[Candidates] core/${quality.code} host=${Uri.tryParse(normalized)?.host} trial=${core.$3}');
+        yield (normalized, core.$2, core.$3, 'core/${quality.code}');
+      }
     }
 
     final target = switch (quality) {
@@ -462,53 +466,123 @@ class RustCoreService {
       SoundQuality.lossless => 'flac',
       SoundQuality.hires => '999',
     };
+    final qualitiesToTry = <String>{target, '320'};
+
     // Unblock sources follow the 音源设置 queue (order + enabled),
     // and are skipped entirely when auto-unblock is off.
-    final sourceSettings = SourceSettingsProvider();
     if (sourceSettings.autoUnblock) {
       for (final source in sourceSettings.sources) {
         if (!source.enabled) continue;
-        if (source.id == 'gd' || source.kind == 'service') {
-          for (final br in <String>{target, '320', '128'}) {
+        if (source.id == SourceSettingsProvider.builtInQlmId) {
+          final url = await _tryServerMatch(id, base: source.url);
+          if (url != null && isPlayableRemoteUrl(url)) {
+            final normalized = normalizeAudioUrl(url);
+            if (seen.add(normalized)) {
+              debugPrint('[Candidates] qlm host=${Uri.tryParse(normalized)?.host}');
+              yield (normalized, AudioQualitySpec.fromFallback(quality), false, 'qlm');
+            }
+          }
+        } else if (source.id == 'gd') {
+          for (final br in qualitiesToTry) {
             final url = await _tryGdDirectBr(id, br, base: source.url);
-            if (url != null && seen.add(url)) {
-              debugPrint('[Candidates] ${source.id}/$br host=${Uri.tryParse(url)?.host}');
-              yield (url, AudioQualitySpec.fromFallback(quality), false,
-                  '${source.id}/$br');
+            if (url != null && isPlayableRemoteUrl(url)) {
+              final normalized = normalizeAudioUrl(url);
+              if (seen.add(normalized)) {
+                debugPrint('[Candidates] gd/$br host=${Uri.tryParse(normalized)?.host}');
+                yield (normalized, AudioQualitySpec.fromFallback(quality), false, 'gd/$br');
+              }
+            }
+          }
+        } else if (source.kind == 'service') {
+          final lowerUrl = source.url.toLowerCase();
+          if (lowerUrl.contains('/song/url/match') && !source.url.contains('{id}')) {
+            final url = await _tryServerMatch(id, base: source.url);
+            if (url != null && isPlayableRemoteUrl(url)) {
+              final normalized = normalizeAudioUrl(url);
+              if (seen.add(normalized)) {
+                debugPrint('[Candidates] ${source.id} host=${Uri.tryParse(normalized)?.host}');
+                yield (normalized, AudioQualitySpec.fromFallback(quality), false, source.id);
+              }
+            }
+          } else {
+            var yieldedAny = false;
+            for (final br in qualitiesToTry) {
+              final url = await _tryCustomService(id, source.url, br);
+              if (url != null && isPlayableRemoteUrl(url)) {
+                final normalized = normalizeAudioUrl(url);
+                if (seen.add(normalized)) {
+                  yieldedAny = true;
+                  debugPrint('[Candidates] ${source.id}/$br host=${Uri.tryParse(normalized)?.host}');
+                  yield (normalized, AudioQualitySpec.fromFallback(quality), false, '${source.id}/$br');
+                }
+              }
+            }
+            if (!yieldedAny &&
+                !source.url.contains('{id}') &&
+                !source.url.contains('?') &&
+                !lowerUrl.endsWith('.php')) {
+              final url = await _tryServerMatch(id, base: source.url);
+              if (url != null && isPlayableRemoteUrl(url)) {
+                final normalized = normalizeAudioUrl(url);
+                if (seen.add(normalized)) {
+                  debugPrint('[Candidates] ${source.id}/match host=${Uri.tryParse(normalized)?.host}');
+                  yield (normalized, AudioQualitySpec.fromFallback(quality), false, '${source.id}/match');
+                }
+              }
             }
           }
         } else if (source.id == 'kuwo' && name != null && name.isNotEmpty) {
-          final url =
-              await _tryKuwoDirect(name, artist ?? '', duration ?? 0, quality);
-          if (url != null && seen.add(url)) {
-            debugPrint('[Candidates] kuwo host=${Uri.tryParse(url)?.host}');
-            yield (url, AudioQualitySpec.fromFallback(quality), false, 'kuwo');
+          var url = await _tryKuwoDirect(name, artist ?? '', duration ?? 0, quality);
+          if (url == null && quality != SoundQuality.exhigh) {
+            url = await _tryKuwoDirect(name, artist ?? '', duration ?? 0, SoundQuality.exhigh);
+          }
+          if (url != null && isPlayableRemoteUrl(url)) {
+            final normalized = normalizeAudioUrl(url);
+            if (seen.add(normalized)) {
+              debugPrint('[Candidates] kuwo host=${Uri.tryParse(normalized)?.host}');
+              yield (normalized, AudioQualitySpec.fromFallback(quality), false, 'kuwo');
+            }
           }
         } else if (source.id == 'oiapi' && name != null && name.isNotEmpty) {
-          final url =
-              await _tryOiapiDirect(name, artist ?? '', duration ?? 0, quality);
-          if (url != null && seen.add(url)) {
-            debugPrint('[Candidates] oiapi host=${Uri.tryParse(url)?.host}');
-            yield (url, AudioQualitySpec.fromFallback(quality), false, 'oiapi');
+          final url = await _tryOiapiDirect(name, artist ?? '', duration ?? 0, quality);
+          if (url != null && isPlayableRemoteUrl(url)) {
+            final normalized = normalizeAudioUrl(url);
+            if (seen.add(normalized)) {
+              debugPrint('[Candidates] oiapi host=${Uri.tryParse(normalized)?.host}');
+              yield (normalized, AudioQualitySpec.fromFallback(quality), false, 'oiapi');
+            }
           }
         } else if (source.kind == 'js') {
-          final url = await LxSourceRunner.resolve(
+          final targetLx = switch (quality) {
+            SoundQuality.standard => '128k',
+            SoundQuality.exhigh => '320k',
+            SoundQuality.lossless => 'flac',
+            SoundQuality.hires => 'flac24bit',
+          };
+          var url = await LxSourceRunner.resolve(
             scriptUrl: source.url,
             songId: id,
             name: name ?? '',
             artist: artist ?? '',
             durationSeconds: duration ?? 0,
-            qualityType: switch (quality) {
-              SoundQuality.standard => '128k',
-              SoundQuality.exhigh => '320k',
-              SoundQuality.lossless => 'flac',
-              SoundQuality.hires => 'flac24bit',
-            },
+            qualityType: targetLx,
           );
-          if (url != null && seen.add(url)) {
-            debugPrint('[Candidates] js/${source.name} host=${Uri.tryParse(url)?.host}');
-            yield (url, AudioQualitySpec.fromFallback(quality), false,
-                'js/${source.name}');
+          if (url == null && targetLx != '320k') {
+            url = await LxSourceRunner.resolve(
+              scriptUrl: source.url,
+              songId: id,
+              name: name ?? '',
+              artist: artist ?? '',
+              durationSeconds: duration ?? 0,
+              qualityType: '320k',
+            );
+          }
+          if (url != null && isPlayableRemoteUrl(url)) {
+            final normalized = normalizeAudioUrl(url);
+            if (seen.add(normalized)) {
+              debugPrint('[Candidates] js/${source.name} host=${Uri.tryParse(normalized)?.host}');
+              yield (normalized, AudioQualitySpec.fromFallback(quality), false, 'js/${source.name}');
+            }
           }
         }
       }
@@ -521,13 +595,54 @@ class RustCoreService {
         name: name,
         artist: artist,
         duration: duration,
+        unblock: false,
       );
-      if (standard.$1 != null && standard.$1!.isNotEmpty && seen.add(standard.$1!)) {
-        debugPrint('[Candidates] core/standard host=${Uri.tryParse(standard.$1!)?.host} trial=${standard.$3}');
-        yield (standard.$1!, standard.$2, standard.$3, 'core/standard');
+      if (standard.$1 != null && isPlayableRemoteUrl(standard.$1!)) {
+        final normalized = normalizeAudioUrl(standard.$1!);
+        if (seen.add(normalized)) {
+          debugPrint('[Candidates] core/standard host=${Uri.tryParse(normalized)?.host} trial=${standard.$3}');
+          yield (normalized, standard.$2, standard.$3, 'core/standard');
+        }
+      }
+
+      if (sourceSettings.autoUnblock) {
+        for (final source in sourceSettings.sources) {
+          if (!source.enabled) continue;
+          if (source.id == 'gd') {
+            final url = await _tryGdDirectBr(id, '128', base: source.url);
+            if (url != null && isPlayableRemoteUrl(url)) {
+              final normalized = normalizeAudioUrl(url);
+              if (seen.add(normalized)) {
+                debugPrint('[Candidates] gd/128 host=${Uri.tryParse(normalized)?.host}');
+                yield (normalized, AudioQualitySpec.fromFallback(SoundQuality.standard), false, 'gd/128');
+              }
+            }
+          }
+        }
       }
     }
-  } 
+  }
+
+  static bool isPlayableRemoteUrl(String raw) {
+    final trimmed = raw.trim();
+    if (trimmed.isEmpty) return false;
+    final uri = Uri.tryParse(trimmed);
+    if (uri == null) return false;
+    final scheme = uri.scheme.toLowerCase();
+    return (scheme == 'http' || scheme == 'https') && uri.host.isNotEmpty;
+  }
+
+  static String normalizeAudioUrl(String raw) {
+    final trimmed = raw.trim();
+    final uri = Uri.tryParse(trimmed);
+    if (uri != null && uri.scheme.toLowerCase() == 'http') {
+      final host = uri.host.toLowerCase();
+      if (host.endsWith('.music.126.net') || host == 'music.126.net') {
+        return trimmed.replaceFirst('http://', 'https://');
+      }
+    }
+    return trimmed;
+  }
 
   /// Returns (url, spec, isTrialSnippet). A snippet URL is reported
   /// separately so callers can try unblock sources before using it.
@@ -537,21 +652,22 @@ class RustCoreService {
     String? name,
     String? artist,
     int? duration,
+    bool unblock = false,
   }) async {
     try {
-      final params = <String, dynamic>{'id': id, 'level': quality.code};
+      final params = <String, dynamic>{
+        'id': id,
+        'level': quality.code,
+        'unblock': unblock ? 'true' : 'false',
+      };
       if (name != null && name.isNotEmpty) params['name'] = name;
       if (artist != null && artist.isNotEmpty) params['artist'] = artist;
       if (duration != null && duration > 0) params['duration'] = duration;
 
-      // The core's unblock chain (GD/Kuwo matching) routinely needs well
-      // over the generic 10s timeout for VIP/grey songs; giving up at
-      // 10s made those songs look unplayable while the core was still
-      // working. The original app lets its unblock source run far longer.
       final json = await _get(
         '/song/url',
         params,
-        const Duration(seconds: 60), 
+        const Duration(seconds: 60),
       );
       final data = (json['data'] ?? []) as List<dynamic>;
       if (data.isNotEmpty) {
@@ -559,12 +675,8 @@ class RustCoreService {
         final url = item['url'] as String?;
         if (url != null && url.isNotEmpty) {
           final spec = AudioQualitySpec.fromUrlData(item, quality);
-          // Trial detection, mirroring the original Swift check
-          // (freeTrialInfo non-null || remainTime > 0), plus a
-          // duration sanity check: the returned audio length
-          // (item['time'], ms) far shorter than the song itself
-          // means a snippet even if the trial fields are missing
-          // (older core binaries strip them on some paths).
+          // Trial detection synced with macOS (freeTrialInfo != nil || remainTime > 0)
+          // plus 80% duration sanity check when audio length is reported.
           final remainTime =
               (item['freeTimeTrialPrivilege']?['remainTime'] as num?)
                       ?.toDouble() ??
@@ -576,7 +688,7 @@ class RustCoreService {
               (duration != null &&
                   duration > 60 &&
                   audioMs > 0 &&
-                  audioMs < duration * 1000 * 0.5);
+                  audioMs < duration * 1000 * 0.8);
           if (isSnippet) {
             debugPrint(
               '[RustCore] trial snippet detected for $id '
@@ -594,6 +706,81 @@ class RustCoreService {
     }
   }
 
+  /// Queries a NeteaseCloudMusicApi-compatible `/song/url/match` endpoint
+  /// (e.g. built-in 七零喵 `https://api.qlm.org.cn`).
+  Future<String?> _tryServerMatch(int id, {required String base}) async {
+    try {
+      final trimmed = base.trim().replaceAll(RegExp(r'/+$'), '');
+      if (trimmed.isEmpty) return null;
+      final endpoint = trimmed.toLowerCase().contains('/song/url/match')
+          ? '$trimmed${trimmed.contains('?') ? '&' : '?'}id=$id'
+          : '$trimmed/song/url/match?id=$id';
+      final uri = Uri.parse(endpoint);
+      final res = await _http.get(uri).timeout(const Duration(seconds: 8));
+      if (res.statusCode < 200 || res.statusCode >= 300) {
+        debugPrint('[ServerMatch] HTTP ${res.statusCode} $endpoint');
+        return null;
+      }
+      return _extractUrlFromResponse(utf8.decode(res.bodyBytes));
+    } catch (e) {
+      debugPrint('[ServerMatch] error: $e');
+      return null;
+    }
+  }
+
+  Future<String?> _tryCustomService(int id, String rawBase, String br) async {
+    try {
+      final base = rawBase.trim();
+      if (base.isEmpty) return null;
+      final String targetUrl;
+      if (base.contains('{id}')) {
+        targetUrl = base
+            .replaceAll('{id}', '$id')
+            .replaceAll('{quality}', br)
+            .replaceAll('{br}', br);
+      } else if (base.toLowerCase().contains('/song/url/ncmget')) {
+        final clean = base.replaceAll(RegExp(r'/+$'), '');
+        final sep = clean.contains('?') ? '&' : '?';
+        targetUrl = '$clean${sep}id=$id&br=$br';
+      } else {
+        final sep = base.contains('?') ? '&' : '?';
+        targetUrl = '$base${sep}types=url&id=$id&br=$br';
+      }
+      final res = await _http.get(Uri.parse(targetUrl)).timeout(const Duration(seconds: 8));
+      if (res.statusCode < 200 || res.statusCode >= 300) return null;
+      return _extractUrlFromResponse(utf8.decode(res.bodyBytes));
+    } catch (e) {
+      debugPrint('[CustomService] error: $e');
+      return null;
+    }
+  }
+
+  static String? _extractUrlFromResponse(String body) {
+    final trimmed = body.trim();
+    if (trimmed.isEmpty) return null;
+    if (trimmed.startsWith('http://') || trimmed.startsWith('https://')) {
+      return trimmed;
+    }
+    try {
+      final json = jsonDecode(trimmed);
+      if (json is Map<String, dynamic>) {
+        final data = json['data'];
+        final proxy = (json['proxyUrl'] as String?) ??
+            (data is Map<String, dynamic> ? data['proxyUrl'] as String? : null);
+        if (proxy != null && isPlayableRemoteUrl(proxy)) {
+          return proxy.trim();
+        }
+        final url = (data is String ? data : null) ??
+            (data is Map<String, dynamic> ? data['url'] as String? : null) ??
+            (json['url'] as String?);
+        if (url != null && isPlayableRemoteUrl(url)) {
+          return url.trim();
+        }
+      }
+    } catch (_) {}
+    return null;
+  }
+
   Future<String?> _tryGdDirectBr(int id, String br, {String? base}) async {
     try {
       final uri = Uri.parse(
@@ -604,18 +791,7 @@ class RustCoreService {
         debugPrint('[GD] br=$br HTTP ${res.statusCode}');
         return null;
       }
-      final json = jsonDecode(utf8.decode(res.bodyBytes));
-      if (json is Map<String, dynamic>) {
-        final proxy = json['proxyUrl'] as String?;
-        final url = (proxy != null && proxy.isNotEmpty)
-            ? proxy
-            : json['url'] as String?;
-        if (url != null &&
-            (url.startsWith('http://') || url.startsWith('https://'))) {
-          return url;
-        }
-      }
-      debugPrint('[GD] br=$br no url in response');
+      return _extractUrlFromResponse(utf8.decode(res.bodyBytes));
     } catch (e) {
       debugPrint('GD direct fallback error br=$br: $e');
     }

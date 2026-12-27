@@ -102,6 +102,7 @@ impl NcmService {
         name_hint: Option<&str>,
         artist_hint: Option<&str>,
         duration_hint: Option<i64>,
+        unblock: bool,
     ) -> Result<Value, String> {
         let client = self.client.read().await;
         let ids_param = format!("[{}]", id);
@@ -139,12 +140,12 @@ impl NcmService {
                         .unwrap_or(0.0);
                     // Returned audio length (ms) far below the song
                     // duration also means a snippet, even when the
-                    // trial fields are absent.
+                    // trial fields are absent (synced with macOS 80% threshold).
                     let audio_ms = first.get("time").and_then(|t| t.as_i64()).unwrap_or(0);
                     let dur_hint = duration_hint.unwrap_or(0);
                     let short_audio = dur_hint > 60
                         && audio_ms > 0
-                        && (audio_ms as f64) < (dur_hint as f64) * 1000.0 * 0.5;
+                        && (audio_ms as f64) < (dur_hint as f64) * 1000.0 * 0.8;
 
                     let is_snippet = (remain_time > 0.0) || free_trial || short_audio || raw_url.is_empty();
                     eprintln!(
@@ -164,8 +165,8 @@ impl NcmService {
             }
         }
 
-        // Smart unblock fallback for VIP / trial / grey songs
-        if final_url.is_none() {
+        // Smart unblock fallback for VIP / trial / grey songs (skipped when caller handles its own source queue)
+        if final_url.is_none() && unblock {
             let mut title = name_hint.unwrap_or("").to_string();
             let mut artist = artist_hint.unwrap_or("").to_string();
             let mut dur_sec = duration_hint.unwrap_or(0);
@@ -241,7 +242,7 @@ impl NcmService {
                         let dur_hint = duration_hint.unwrap_or(0);
                         let fb_short = dur_hint > 60
                             && fb_audio_ms > 0
-                            && (fb_audio_ms as f64) < (dur_hint as f64) * 1000.0 * 0.5;
+                            && (fb_audio_ms as f64) < (dur_hint as f64) * 1000.0 * 0.8;
                         if !fb_free_trial && fb_remain <= 0.0 && !fb_short {
                             if let Some(url_str) = first.get("url").and_then(|u| u.as_str()) {
                                 if !url_str.is_empty() {

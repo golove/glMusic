@@ -80,6 +80,9 @@ void main() async {
   // blank/unresponsive. Give it a short head start, then run the app
   // anyway; init keeps going in the background and API errors are
   // not cached, so views recover once the core is up.
+  // 启动即初始化音源配置（与 Mac 版 glMusicApp 一致）
+  final sourceSettings = SourceSettingsProvider();
+
   try {
     await RustCoreService()
         .init()
@@ -96,7 +99,7 @@ void main() async {
         ChangeNotifierProvider(create: (_) => LyricsStyleProvider()),
         ChangeNotifierProvider(create: (_) => CustomPlaylistProvider()),
         ChangeNotifierProvider(create: (_) => DownloadProvider()),
-        ChangeNotifierProvider(create: (_) => SourceSettingsProvider()),
+        ChangeNotifierProvider.value(value: sourceSettings),
         ChangeNotifierProvider(create: (_) => SleepTimerProvider()),
         ChangeNotifierProvider(create: (_) => PlayerProvider()),
       ],

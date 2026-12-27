@@ -190,11 +190,11 @@ class DownloadProvider extends ChangeNotifier {
           debugPrint('[Downloads] ${candidate.$4} trial-flagged, skipping');
           continue;
         }
-        if (song.duration > 90000) {
+        if (song.duration > 60000) {
           final probed = await _audio.probeDuration(url);
           if (probed != null &&
               probed.inMilliseconds > 0 &&
-              probed.inMilliseconds < song.duration * 0.5) {
+              probed.inMilliseconds < song.duration * 0.8) {
             debugPrint(
                 '[Downloads] ${candidate.$4} snippet ${probed.inSeconds}s, skipping');
             continue;

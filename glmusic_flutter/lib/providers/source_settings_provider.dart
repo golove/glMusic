@@ -47,11 +47,15 @@ class SourceSettingsProvider extends ChangeNotifier {
       SourceSettingsProvider._internal();
   factory SourceSettingsProvider() => _instance;
   SourceSettingsProvider._internal() {
-    _load();
+    _loadFuture = _load();
   }
 
   static const _autoKey = 'glmusic_source_auto_unblock';
   static const _listKey = 'glmusic_source_queue';
+  static const builtInQlmId = 'qlm';
+
+  late final Future<void> _loadFuture;
+  Future<void> get ready => _loadFuture;
 
   bool _autoUnblock = true;
   bool get autoUnblock => _autoUnblock;
@@ -59,7 +63,15 @@ class SourceSettingsProvider extends ChangeNotifier {
   List<MusicSource> _sources = _defaults();
   List<MusicSource> get sources => List.unmodifiable(_sources);
 
+  static MusicSource builtInQlm() => MusicSource(
+        id: builtInQlmId,
+        name: '七零喵',
+        kind: 'builtin',
+        url: 'https://api.qlm.org.cn',
+      );
+
   static List<MusicSource> _defaults() => [
+        builtInQlm(),
         MusicSource(
           id: 'gd',
           name: 'GD 音乐台',
@@ -89,7 +101,17 @@ class SourceSettingsProvider extends ChangeNotifier {
         final list = (jsonDecode(raw) as List)
             .map((e) => MusicSource.fromJson(e as Map<String, dynamic>))
             .toList();
-        if (list.isNotEmpty) _sources = list;
+        if (list.isNotEmpty) {
+          // 内置七零喵源不在已保存配置里时自动补到内置源最前（与 Mac 版 loadConfigsSync 同步）
+          if (!list.any((s) => s.id == builtInQlmId)) {
+            final firstBuiltinIdx = list.indexWhere((s) => s.isBuiltin);
+            list.insert(firstBuiltinIdx >= 0 ? firstBuiltinIdx : 0, builtInQlm());
+            _sources = list;
+            await _save();
+          } else {
+            _sources = list;
+          }
+        }
       } catch (_) {
         _sources = _defaults();
       }
@@ -134,7 +156,8 @@ class SourceSettingsProvider extends ChangeNotifier {
   }
 
   void addSource(MusicSource source) {
-    _sources.add(source);
+    // 用户新增自定义源排在最前，与 Mac 版保持一致
+    _sources.insert(0, source);
     notifyListeners();
     _save();
   }

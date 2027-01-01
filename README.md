@@ -10,7 +10,7 @@
 </p>
 
 <p align="center">
-  <img src="https://img.shields.io/badge/Release-v0.4.7-0071e3?style=flat-square" alt="Version" />
+  <img src="https://img.shields.io/badge/Release-v0.4.8-0071e3?style=flat-square" alt="Version" />
   <img src="https://img.shields.io/badge/Platform-macOS%2015.0%2B-black?style=flat-square&logo=apple" alt="Platform" />
   <img src="https://img.shields.io/badge/Language-Swift%205%20%2F%206-F05138?style=flat-square&logo=swift" alt="Language" />
   <img src="https://img.shields.io/badge/Framework-SwiftUI%20%2F%20Observation-0071e3?style=flat-square" alt="Framework" />
@@ -239,15 +239,21 @@ glMusic/
 ├── ThemeManager.swift               # 主题管理器：6套清新配色、歌词柔和渐变、持久化与色温状态
 ├── PlayerManager.swift (+Playback/SongLoading/Observers/Crossfade/Preload/Queue) # 播放核心引擎：AVPlayer、音质切换、交叉渐变、预加载与队列
 ├── StreamingCacheManager.swift       # 边播边存流式缓存管理器：结构化并发、智能分片缓存与去抖持久化
-├── LyricsService.swift               # 歌词领域服务：YRC 逐字解析、LRC 对齐、翻译匹配、O(1) 索引搜索
+├── LyricsService.swift (+Parsers/KRC) # 歌词领域服务：多源逐字匹配、KRC 解密、YRC/LRC/KLyric 解析、负缓存与真 LRU
+├── LyricsWordMatcher.swift           # 酷狗等多源逐字歌词检索与打分对齐器
 ├── NowPlayingService.swift           # 系统级媒体集成：MPNowPlayingInfoCenter、MPRemoteCommandCenter、锁屏控制
 ├── DesktopLyricsManager.swift (+Settings) # 桌面歌词管理器：独立 NSPanel 置顶窗口控制、尺寸调节、锁定穿透
+├── PrivateLibraryManager.swift       # 私有曲库管理器：Navidrome / Subsonic 服务器配置、会话缓存与播放桥接
+├── PrivateLibraryModels.swift        # 私有曲库数据模型：服务器配置、专辑、歌手、歌单与曲目定义
+├── SubsonicClient.swift              # Subsonic / Navidrome REST API 原生客户端 (认证、流媒体与封面 URL)
 ├── CustomPlaylistManager.swift       # 自建本地歌单持久化管理器：歌单创建、增删改查
 ├── DownloadManager.swift (+Import/Metadata/Operations/URLSession) # 离线下载与本地导入引擎：@MainActor 并发调度、ID3提取、LRC关联
 ├── HistoryManager.swift              # 本地播放历史记录管理器：播放足迹持久化与增删改查
 ├── UpdateManager.swift (+Installer)  # 可信自动更新管理器：Codesign 校验、原子备份回滚、下载替换
 ├── LanguageManager.swift             # 国际化语言管理器：简体/英文/繁体实时免重启无缝切换
-├── AudioSourceManager.swift          # 可配置音源管理器：JS 脚本导入、自定义 HTTP/后端服务、优先级排序与线程安全同步
+├── AudioSourceManager.swift (+Subscription) # 可配置音源管理器：JS 脚本导入、远程订阅清单、自定义 HTTP/后端服务与优先级同步
+├── AudioSourceHealthTracker.swift    # 音源健康探测与熔断器：连通性检测、失败冷却与有界超时保护
+├── OIAPIUnblockSource.swift          # 内置 OIAPI 酷我解灰音源适配器
 ├── AudioDeviceManager.swift          # CoreAudio 音频设备管理器：输出设备枚举与热切换
 ├── AudioSpectrumManager.swift (+Analysis) # 实时音频频谱引擎：MTAudioProcessingTap + vDSP FFT 三频段 (Bass/Mid/Treble) 声学律动
 ├── MenuBarIconManager.swift (+Popover) # 状态栏动效管理器：音符独立切片渲染、沉底大行程律动、全屏弹出层与平滑归位
@@ -265,6 +271,10 @@ glMusic/
     ├── PlayerBar.swift               # 底部悬浮胶囊播放栏 (进度条/音质即时切换/平滑动效音量/设备切换/待播清单/红心)
     ├── MenuBarView.swift             # 系统状态栏常驻下拉迷你播放器组件
     ├── LyricsView.swift (+LeftArtSection/ScrollArea) # 全屏动态歌词视图 (悬停唤醒顶栏/双语对照/预模糊氛围背景/Equatable隔离)
+    ├── KaraokeLineNSView.swift       # Metal 液态水波逐字歌词渲染视图 (双纹理散焦、遮挡自动暂停 CADisplayLink、缓冲复用)
+    ├── AlbumGalleryCarouselView.swift # 3D 透视扇形专辑画廊轮播组件
+    ├── CollapsingDetailHeader.swift  # 详情页统一吸顶折叠头部组件
+    ├── PrivateLibraryView.swift      # 私有曲库浏览与服务器管理视图 (Subsonic / Navidrome)
     ├── LyricsStyleSettingsView.swift (+Popover) # 歌词显示样式弹窗 (对齐/字号/景深虚焦/边缘渐隐) & GPU 遮罩卡拉OK组件
     ├── DesktopLyricsView.swift (+DisplayArea/SettingsWindowView) # 桌面悬浮歌词窗口视图 (磨砂/透明样式、A-/A+字号调节、锁定穿透)
     ├── LikedSongsView.swift          # 「我喜欢的音乐」视图 (未登录本地收藏 + 登录后同步网易云)
@@ -358,6 +368,21 @@ sudo xattr -dr com.apple.quarantine /Applications/glMusic.app
 ---
 
 ## 📝 更新日志 (Release Notes)
+
+### [v0.4.8] - 2027-01-01
+#### 🚀 私有曲库、Metal 液态水波歌词、音源熔断订阅与 P0/P1/P2 全链路优化
+- **🗄️ 私有曲库（Navidrome / Subsonic）**：新增 `PrivateLibraryManager`、`SubsonicClient` 与 `PrivateLibraryView`，支持连接自建 Navidrome / Subsonic 服务器，浏览专辑/歌手/歌单并直出无损或按音质转码播放；按服务器缓存复用 `SubsonicClient` 并稳定会话 salt，剥离缓存键中临时 `t`/`s` 参数以恢复封面内存与磁盘缓存命中。
+- **🎤 Metal 液态水波逐字歌词 & 多源逐字匹配**：
+  - 新增 `KaraokeLineNSView` 原生 Metal 液态水波扫光渲染视图，接入 `NSViewWindowVisibilityObserver` 在窗口隐藏/最小化/被遮挡时自动暂停 `CADisplayLink`，并复用静态 `[UInt8]` scratch buffer 降低切行内存分配；
+  - 新增酷狗 KRC 解密与多源逐字对齐 (`LyricsWordMatcher`)；将 `LyricsService` 拆分为核心调度、`+Parsers`（修复 `0.1s` 时间戳截断为四舍五入）与 `+KRC` 三模块，新增本地歌词无锁索引、`localLyricFileURLsOffMain`、无歌词负缓存与真 LRU 淘汰。
+- **🖼️ 3D 专辑画廊轮播 & 统一吸顶折叠头**：首页新增 `AlbumGalleryCarouselView` 3D 透视扇形轮播（收敛可见卡片数并跳过远景实时模糊），详情页统一采用 `CollapsingDetailHeader`，私有库歌单与曲目列表迁移为 `LazyVStack`。
+- **🔌 音源健康熔断、订阅管理与内置 OIAPI 音源**：新增 `AudioSourceHealthTracker` 探测与熔断冷却机制、`AudioSourceManager+Subscription` 远程订阅清单管理及内置 OIAPI 酷我解灰源；`JSScriptSource` 增加每实例串行 `jsQueue` 与 12s HTTP 请求超时，`ResilientUnblockSource` 重写为支持非协作阻塞任务的有界超时。
+- **⚡️ P0/P1/P2 稳定性、性能与安全加固**：
+  - 修复 `completeCrossfadeImmediately()` 丢音质徽章与预加载歌词、`togglePlay()` 暂停绕过 `pause()`、`sleepFadeGain` 音量恢复及快速切歌 `attachTap` 竞态；
+  - 桌面歌词关闭时卸载 `contentView` 实现零后台开销；`currentTime` 改为 `@ObservationIgnored`，无可见播放界面时降频至 `1Hz` 并在全屏歌词下卸载底层进度条；
+  - `ImagePipelineManager` 使用 `urlCache = nil` 独立会话消除封面双重缓存；启动复用初始音源配置并异步化 JSON 落盘、旧下载目录迁移与流媒体缓存孤儿文件对账；并发化下载附属元数据、本地导入与订阅刷新，为 `isFullLength` 增加 3.5s 超时，缓存 RSA 公钥与查表 hex 编码；
+  - 解耦本地导入与私有库负数 Song ID 命名空间；更新器元数据/校验和强制跳过本地缓存并改为 SHA-256 严格 fail-closed 校验；清理冗余代码与重复 CI 工作流，补齐 Xcode 27.2 版本锁定；
+  - 隔离测试宿主在线请求（`AppPaths.isRunningTests`），**102 项单元测试全部通过且完全离线零 ATS 警告**，`arm64 + x86_64` Release 通用包构建通过。
 
 ### [v0.4.7] - 2026-12-26
 #### ⌨️ 快捷键输入保护、界面交互与持久化稳定性优化

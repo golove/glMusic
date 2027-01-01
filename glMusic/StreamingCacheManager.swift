@@ -6,6 +6,7 @@
 //
 
 import Foundation
+import AppKit
 import os
 
 /// 局域在线音频 LRU 磁盘缓存管理器（边播边存，二次收听 0 缓冲、0 流量、秒起播）
@@ -33,6 +34,15 @@ actor StreamingCacheManager {
     private var totalCacheBytes: Int64 = 0
     private var activeCachingTasks: [String: (id: UUID, task: Task<Void, Never>)] = [:]
     private var saveIndexTask: Task<Void, Never>?
+    private nonisolated(unsafe) var terminationObserverToken: NSObjectProtocol?
+
+    private static let cacheSession: URLSession = {
+        let config = URLSessionConfiguration.default
+        config.timeoutIntervalForRequest = 20
+        config.timeoutIntervalForResource = 120
+        config.urlCache = nil
+        return URLSession(configuration: config)
+    }()
 
     init(cacheDirectory: URL? = nil) {
         let dir = cacheDirectory ?? AppPaths.cacheSubdirectory("StreamingAudio")
@@ -47,6 +57,20 @@ actor StreamingCacheManager {
             if let data = try? JSONEncoder().encode(Array(loaded.values)) {
                 try? data.write(to: indexFileURL, options: .atomic)
             }
+        }
+        self.terminationObserverToken = NotificationCenter.default.addObserver(
+            forName: NSApplication.willTerminateNotification,
+            object: nil,
+            queue: nil
+        ) { [weak self] _ in
+            guard let self else { return }
+            Task { await self.flushIndex() }
+        }
+    }
+
+    deinit {
+        if let token = terminationObserverToken {
+            NotificationCenter.default.removeObserver(token)
         }
     }
 
@@ -133,7 +157,7 @@ actor StreamingCacheManager {
         guard !Task.isCancelled else { return }
 
         do {
-            let (tempURL, response) = try await URLSession.shared.download(from: remoteURL)
+            let (tempURL, response) = try await Self.cacheSession.download(from: remoteURL)
             guard !Task.isCancelled,
                   let httpResp = response as? HTTPURLResponse, (200...299).contains(httpResp.statusCode),
                   Self.isValidDownloadedAudioFile(at: tempURL, minBytes: minValidAudioBytes) else {
@@ -231,30 +255,68 @@ actor StreamingCacheManager {
         }
     }
 
+    private func flushIndex() {
+        saveIndexTask?.cancel()
+        saveIndexTask = nil
+        saveIndex()
+    }
+
     private nonisolated static func loadIndex(
         from indexFileURL: URL,
         directory: URL
     ) -> (records: [String: CacheRecord], totalBytes: Int64, migratedLegacy: Bool) {
+        let fm = FileManager.default
         guard let data = try? Data(contentsOf: indexFileURL) else {
-            return ([:], 0, false)
+            // 无索引文件时清理残留的孤儿 cache_* 音频文件
+            let removedAny = pruneOrphanFiles(in: directory, keeping: [], fileManager: fm)
+            return ([:], 0, removedAny)
         }
         if let list = try? JSONDecoder().decode([CacheRecord].self, from: data) {
             var loaded: [String: CacheRecord] = Dictionary(minimumCapacity: list.count)
+            var keptFiles: Set<String> = []
             var total: Int64 = 0
+            var dirty = false
             for item in list {
-                loaded[item.cacheKey] = item
-                total += item.fileSize
+                let fileURL = directory.appendingPathComponent(item.fileName)
+                if fm.fileExists(atPath: fileURL.path) {
+                    loaded[item.cacheKey] = item
+                    keptFiles.insert(item.fileName)
+                    total += item.fileSize
+                } else {
+                    dirty = true
+                }
             }
-            return (loaded, total, false)
+            if pruneOrphanFiles(in: directory, keeping: keptFiles, fileManager: fm) {
+                dirty = true
+            }
+            return (loaded, total, dirty)
         }
         struct LegacyRecord: Decodable { let fileName: String }
         if let legacy = try? JSONDecoder().decode([LegacyRecord].self, from: data) {
             for item in legacy {
-                try? FileManager.default.removeItem(at: directory.appendingPathComponent(item.fileName))
+                try? fm.removeItem(at: directory.appendingPathComponent(item.fileName))
             }
+            _ = pruneOrphanFiles(in: directory, keeping: [], fileManager: fm)
             return ([:], 0, true)
         }
-        return ([:], 0, false)
+        let removedAny = pruneOrphanFiles(in: directory, keeping: [], fileManager: fm)
+        return ([:], 0, removedAny)
+    }
+
+    private nonisolated static func pruneOrphanFiles(
+        in directory: URL,
+        keeping keptFiles: Set<String>,
+        fileManager: FileManager
+    ) -> Bool {
+        guard let entries = try? fileManager.contentsOfDirectory(atPath: directory.path) else {
+            return false
+        }
+        var removed = false
+        for name in entries where name.hasPrefix("cache_") && !keptFiles.contains(name) {
+            try? fileManager.removeItem(at: directory.appendingPathComponent(name))
+            removed = true
+        }
+        return removed
     }
 
     private func saveIndex() {

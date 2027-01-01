@@ -23,6 +23,7 @@ extension PlayerManager {
         songId: Int,
         title: String? = nil,
         artist: String? = nil,
+        durationMs: Int? = nil,
         quality: String,
         allowLocalDownload: Bool = true
     ) async throws -> ResolvedAudioSource? {
@@ -32,13 +33,17 @@ extension PlayerManager {
         if let cached = await StreamingCacheManager.shared.cachedAudio(for: songId, quality: quality) {
             return ResolvedAudioSource(url: cached.url, spec: cached.spec, shouldCacheRemote: false)
         }
+        if let privateSource = PrivateLibraryManager.shared.resolvePlaybackSource(for: songId, quality: quality) {
+            return ResolvedAudioSource(url: privateSource.url, spec: privateSource.spec, shouldCacheRemote: false)
+        }
         guard songId > 0 else { return nil }
 
         var (urlStr, audioSpec) = try await NetworkManager.shared.songURLWithSpec(
             id: songId,
             level: quality,
             title: title,
-            artist: artist
+            artist: artist,
+            durationMs: durationMs
         )
         if (urlStr == nil || urlStr?.isEmpty == true || audioSpec.isTrial), quality != "standard" {
             let trialUrl = urlStr
@@ -47,7 +52,8 @@ extension PlayerManager {
                 id: songId,
                 level: "standard",
                 title: title,
-                artist: artist
+                artist: artist,
+                durationMs: durationMs
             )
             // standard 也没拿到完整版时，保留原来的试听链接兜底
             if (urlStr == nil || urlStr?.isEmpty == true), let trialUrl, !trialUrl.isEmpty {
@@ -81,7 +87,16 @@ extension PlayerManager {
         nextShuffledIndex = nil
 
         let initialPreloadedLyrics: [LyricLine]? = (preloadedSongId == song.id) ? preloadedLyrics : nil
-        if preloadedSongId == song.id { preloadedLyrics = nil }
+        let initialPreloadedSource: LyricSourceKind = (preloadedSongId == song.id) ? preloadedLyricSource : .none
+        if preloadedSongId == song.id {
+            preloadedLyrics = nil
+            preloadedLyricSource = .none
+            if preloadedItem == nil {
+                preloadedSongId = nil
+            }
+        }
+        currentLyricSource = .none
+        loadLyricOffset(for: song.id)
 
         if let idx = playlist.firstIndex(where: { $0.id == song.id }) {
             currentIndex = idx
@@ -95,18 +110,27 @@ extension PlayerManager {
         HistoryManager.shared.record(song: song)
         userDefaults.set(song.id, forKey: "last_played_song_id")
 
+        if Self.isRunningTests {
+            currentPlaybackTask?.cancel()
+            tapAttachTask?.cancel()
+            updateNowPlaying()
+            return
+        }
+
         Task { await StreamingCacheManager.shared.cancelAllCaching(except: song.id) }
 
         updateNowPlaying()
         fetchArtwork(for: song, sessionId: sessionId)
 
         currentPlaybackTask?.cancel()
+        tapAttachTask?.cancel()
         currentPlaybackTask = Task {
             async let playTask: Void = loadAndPlay(songId: song.id, sessionId: sessionId)
             async let lyricTask: Void = loadLyrics(
-                for: song.id,
+                for: song,
                 sessionId: sessionId,
-                initialLyrics: initialPreloadedLyrics
+                initialLyrics: initialPreloadedLyrics,
+                initialSource: initialPreloadedSource
             )
             _ = await (playTask, lyricTask)
         }
@@ -133,10 +157,12 @@ extension PlayerManager {
     func seek(to time: TimeInterval) {
         cancelCrossfade()
         let clampedTime = min(max(time, 0), duration)
+        latestPlaybackTime = clampedTime
         currentTime = clampedTime
         currentSecond = Int(clampedTime)
         sliderProgress = duration > 0 ? clampedTime / duration : 0
         synchronizeLyricPosition(at: clampedTime)
+        notifyKaraokeTick(at: clampedTime)
 
         let seekId = UUID()
         pendingSeekId = seekId
@@ -149,9 +175,11 @@ extension PlayerManager {
                 guard finished else { return }
                 let actualTime = self.player.currentTime().seconds
                 guard actualTime.isFinite else { return }
+                self.latestPlaybackTime = actualTime
                 self.currentTime = actualTime
                 self.currentSecond = Int(actualTime)
                 self.synchronizeLyricPosition(at: actualTime)
+                self.notifyKaraokeTick(at: actualTime)
             }
         }
         updateNowPlaying()
@@ -165,7 +193,8 @@ extension PlayerManager {
             currentLyricIndex = 0
             return
         }
-        currentLyricIndex = LyricsService.shared.findLyricIndex(at: time, in: lyrics, currentIndex: currentLyricIndex)
+        let effectiveTime = max(0, time + lyricTimeOffset)
+        currentLyricIndex = LyricsService.shared.findLyricIndex(at: effectiveTime, in: lyrics, currentIndex: currentLyricIndex)
     }
 
     func setupItemStatusObserver(for item: AVPlayerItem, songId: Int) {
@@ -286,10 +315,13 @@ extension PlayerManager {
         setupItemStatusObserver(for: item, songId: songId)
         player.replaceCurrentItem(with: item)
 
-        // 若频谱动效开启，并发挂载音频探针（与 AVPlayer 缓冲并行，不再串行拖慢首帧出声）
+        // 若频谱动效开启，并发挂载音频探针（与 AVPlayer 缓冲并行，并跟踪取消防止切歌竞态覆盖 activeTapID）
+        tapAttachTask?.cancel()
         if MenuBarIconManager.shared.isAnimationEnabled {
-            Task { @MainActor in
-                await AudioSpectrumManager.shared.attachTap(to: item)
+            tapAttachTask = Task { @MainActor [weak self] in
+                await AudioSpectrumManager.shared.attachTap(to: item, activateImmediately: false)
+                guard let self, !Task.isCancelled, self.player.currentItem === item else { return }
+                AudioSpectrumManager.shared.activateTap(for: item)
             }
         }
 
@@ -325,11 +357,13 @@ extension PlayerManager {
         let targetQuality = soundQuality.rawValue
         let songTitle = currentSong?.id == songId ? currentSong?.name : nil
         let songArtist = currentSong?.id == songId ? currentSong?.displayArtist : nil
+        let songDurationMs = currentSong?.id == songId ? currentSong?.durationMs : nil
         do {
             guard let source = try await resolveAudioSource(
                 songId: songId,
                 title: songTitle,
                 artist: songArtist,
+                durationMs: songDurationMs,
                 quality: targetQuality
             ) else {
                 guard self.currentSessionId == sessionId else { return }
@@ -368,10 +402,16 @@ extension PlayerManager {
 
     // MARK: - Lyrics Loading
 
-    func loadLyrics(for songId: Int, sessionId: UUID? = nil, initialLyrics: [LyricLine]? = nil) async {
+    func loadLyrics(
+        for song: APISong,
+        sessionId: UUID? = nil,
+        initialLyrics: [LyricLine]? = nil,
+        initialSource: LyricSourceKind = .none
+    ) async {
         if let initialLyrics, !initialLyrics.isEmpty {
             if let sessionId, self.currentSessionId != sessionId { return }
             self.lyrics = initialLyrics
+            self.currentLyricSource = initialSource
             self.synchronizeLyricPosition(at: self.currentTime)
             self.isLoadingLyrics = false
             return
@@ -380,10 +420,18 @@ extension PlayerManager {
         isLoadingLyrics = true
         lyrics = []
         currentLyricIndex = 0
+        currentLyricSource = .none
 
-        let fetched = await LyricsService.shared.fetchLyrics(for: songId)
+        let context = LyricTrackContext(
+            songId: song.id,
+            title: song.name,
+            artist: song.displayArtist,
+            durationMs: song.durationMs
+        )
+        let payload = await LyricsService.shared.fetchLyrics(for: context)
         if let sessionId, self.currentSessionId != sessionId { return }
-        self.lyrics = fetched
+        self.lyrics = payload.lines
+        self.currentLyricSource = payload.source
         self.synchronizeLyricPosition(at: self.currentTime)
         self.isLoadingLyrics = false
     }

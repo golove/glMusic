@@ -62,6 +62,10 @@ public class JSScriptSource: NCMUnblockSource {
     public let isLxFormat: Bool
     /// JS 执行上下文
     private let context: JSContext
+    /// 单实例串行队列：防止并发调用竞争修改 JSContext 全局回调，同时避免阻塞 Swift 协作线程池
+    private let jsQueue: DispatchQueue
+    /// 专用 HTTP 会话（带显式超时、禁用缓存）
+    private let httpSession: URLSession
     /// 洛雪格式：注册的请求处理器
     private var lxRequestHandler: JSValue?
     /// 洛雪格式：支持的音源列表
@@ -93,6 +97,12 @@ public class JSScriptSource: NCMUnblockSource {
     public init(name: String = "JS音源", script: String) {
         self.scriptContent = script
         self.context = JSContext()!
+        self.jsQueue = DispatchQueue(label: "com.ncm.jssource.\(UUID().uuidString)", qos: .userInitiated)
+        let sessionConfig = URLSessionConfiguration.ephemeral
+        sessionConfig.timeoutIntervalForRequest = 10
+        sessionConfig.timeoutIntervalForResource = 15
+        sessionConfig.urlCache = nil
+        self.httpSession = URLSession(configuration: sessionConfig)
         // 检测是否为洛雪插件格式
         self.isLxFormat = script.contains("globalThis.lx") || script.contains("EVENT_NAMES")
 
@@ -126,15 +136,18 @@ public class JSScriptSource: NCMUnblockSource {
 
         // 注入同步 HTTP 请求（简单格式用）
         let httpGetEmit: @convention(block) (String) -> String = { [weak self] urlStr in
-            self?.emitLog("[JSSource] HTTP GET \(urlStr)")
+            guard let self else { return "" }
+            self.emitLog("[JSSource] HTTP GET \(urlStr)")
             guard let url = URL(string: urlStr) else {
-                self?.emitLog("[JSSource] ⚠️ 无效 URL: \(urlStr)")
+                self.emitLog("[JSSource] ⚠️ 无效 URL: \(urlStr)")
                 return ""
             }
+            var request = URLRequest(url: url)
+            request.timeoutInterval = 10
             let semaphore = DispatchSemaphore(value: 0)
             var result = ""
             var respCode = 0
-            let task = URLSession.shared.dataTask(with: url) { data, resp, error in
+            let task = self.httpSession.dataTask(with: request) { [weak self] data, resp, error in
                 respCode = (resp as? HTTPURLResponse)?.statusCode ?? 0
                 if let error = error {
                     self?.emitLog("[JSSource] ❌ HTTP 错误: \(error.localizedDescription)")
@@ -144,8 +157,12 @@ public class JSScriptSource: NCMUnblockSource {
                 semaphore.signal()
             }
             task.resume()
-            semaphore.wait()
-            self?.emitLog("[JSSource] HTTP 响应 \(respCode) 长度=\(result.count)")
+            if semaphore.wait(timeout: .now() + 12) == .timedOut {
+                task.cancel()
+                self.emitLog("[JSSource] ⏱ HTTP GET 超时 (12s): \(urlStr)")
+                return ""
+            }
+            self.emitLog("[JSSource] HTTP 响应 \(respCode) 长度=\(result.count)")
             return result
         }
         context.setObject(httpGetEmit, forKeyedSubscript: "httpGet" as NSString)
@@ -220,6 +237,7 @@ public class JSScriptSource: NCMUnblockSource {
 
             var request = URLRequest(url: url)
             request.httpMethod = method
+            request.timeoutInterval = 10
             for (key, value) in headers {
                 request.setValue(value, forHTTPHeaderField: key)
             }
@@ -233,7 +251,11 @@ public class JSScriptSource: NCMUnblockSource {
             var statusCode = 200
             var dataSize = 0
 
-            let task = URLSession.shared.dataTask(with: request) { data, resp, error in
+            guard let session = self?.httpSession else {
+                callback.call(withArguments: ["音源已释放", NSNull()])
+                return
+            }
+            let task = session.dataTask(with: request) { data, resp, error in
                 if let error = error {
                     responseError = error.localizedDescription
                 } else if let data = data {
@@ -249,7 +271,12 @@ public class JSScriptSource: NCMUnblockSource {
                 semaphore.signal()
             }
             task.resume()
-            semaphore.wait()
+            if semaphore.wait(timeout: .now() + 12) == .timedOut {
+                task.cancel()
+                self?.emitLog("[JSSource] ⏱ HTTP 超时 (12s): \(urlStr)")
+                callback.call(withArguments: ["请求超时", NSNull()])
+                return
+            }
 
             if !(responseError is NSNull) {
                 self?.emitLog("[JSSource] ❌ HTTP 错误: \(responseError)")
@@ -315,33 +342,44 @@ public class JSScriptSource: NCMUnblockSource {
         }
     }
 
-    /// 简单格式：调用 getUrl(songId, quality)
+    /// 简单格式：调用 getUrl(songId, quality)（串行执行在 jsQueue，避免阻塞协作线程池）
     private func matchSimpleFormat(id: Int, quality: String) async throws -> UnblockResult {
-        emitLog("[JSSource] 🔍 简单格式匹配: id=\(id) quality=\(quality)")
-        guard let getUrl = context.objectForKeyedSubscript("getUrl"),
-              !getUrl.isUndefined else {
-            emitLog("[JSSource] ❌ 脚本未导出 getUrl 函数")
-            throw NCMError.invalidURL
+        try await withCheckedThrowingContinuation { continuation in
+            jsQueue.async { [weak self] in
+                guard let self else {
+                    continuation.resume(returning: UnblockResult(url: "", quality: quality, platform: ""))
+                    return
+                }
+                self.emitLog("[JSSource] 🔍 简单格式匹配: id=\(id) quality=\(quality)")
+                guard let getUrl = self.context.objectForKeyedSubscript("getUrl"),
+                      !getUrl.isUndefined else {
+                    self.emitLog("[JSSource] ❌ 脚本未导出 getUrl 函数")
+                    continuation.resume(throwing: NCMError.invalidURL)
+                    return
+                }
+
+                let jsResult = getUrl.call(withArguments: [id, quality])
+
+                if let dict = jsResult?.toDictionary(),
+                   let url = dict["url"] as? String, !url.isEmpty {
+                    self.emitLog("[JSSource] ✅ 匹配成功: \(url.prefix(80))")
+                    continuation.resume(returning: UnblockResult(
+                        url: url,
+                        quality: dict["quality"] as? String ?? quality,
+                        platform: self.name,
+                        extra: dict as? [String: Any] ?? [:]
+                    ))
+                    return
+                } else if let urlStr = jsResult?.toString(), !urlStr.isEmpty, urlStr != "undefined", urlStr != "null" {
+                    self.emitLog("[JSSource] ✅ 匹配成功: \(urlStr.prefix(80))")
+                    continuation.resume(returning: UnblockResult(url: urlStr, quality: quality, platform: self.name))
+                    return
+                }
+
+                self.emitLog("[JSSource] ❌ 匹配失败: 返回空结果")
+                continuation.resume(returning: UnblockResult(url: "", quality: quality, platform: self.name))
+            }
         }
-
-        let jsResult = getUrl.call(withArguments: [id, quality])
-
-        if let dict = jsResult?.toDictionary(),
-           let url = dict["url"] as? String, !url.isEmpty {
-            emitLog("[JSSource] ✅ 匹配成功: \(url.prefix(80))")
-            return UnblockResult(
-                url: url,
-                quality: dict["quality"] as? String ?? quality,
-                platform: name,
-                extra: dict as? [String: Any] ?? [:]
-            )
-        } else if let urlStr = jsResult?.toString(), !urlStr.isEmpty, urlStr != "undefined", urlStr != "null" {
-            emitLog("[JSSource] ✅ 匹配成功: \(urlStr.prefix(80))")
-            return UnblockResult(url: urlStr, quality: quality, platform: name)
-        }
-
-        emitLog("[JSSource] ❌ 匹配失败: 返回空结果")
-        return UnblockResult(url: "", quality: quality, platform: name)
     }
 
     /// 洛雪格式：通过事件系统调用
@@ -396,10 +434,15 @@ public class JSScriptSource: NCMUnblockSource {
         var firstSuccessResult: UnblockResult?
 
         for sourceKey in allSourceKeys {
+            guard !Task.isCancelled else { break }
             emitLog("[JSSource] 🔄 尝试平台: \(sourceKey)")
 
             let result: UnblockResult? = try await withCheckedThrowingContinuation { continuation in
-                DispatchQueue.global(qos: .userInitiated).async { [weak self] in
+                jsQueue.async { [weak self] in
+                    guard let self else {
+                        continuation.resume(returning: nil)
+                        return
+                    }
                     var resolvedUrl: String?
                     var resolvedError: String?
                     let semaphore = DispatchSemaphore(value: 0)
@@ -458,23 +501,23 @@ public class JSScriptSource: NCMUnblockSource {
                     ctx.evaluateScript("delete ___onMatchSuccess; delete ___onMatchError; delete ___lxRequestHandler;")
 
                     if waitResult == .timedOut {
-                        self?.emitLog("[JSSource] ⏱ 平台 \(sourceKey) 超时 (30s)")
+                        self.emitLog("[JSSource] ⏱ 平台 \(sourceKey) 超时 (30s)")
                         continuation.resume(returning: nil)
                         return
                     }
 
                     if let error = resolvedError {
-                        self?.emitLog("[JSSource] ❌ 平台 \(sourceKey) 错误: \(error)")
+                        self.emitLog("[JSSource] ❌ 平台 \(sourceKey) 错误: \(error)")
                         continuation.resume(returning: nil)
                         return
                     }
 
                     let url = resolvedUrl ?? ""
                     if url.isEmpty {
-                        self?.emitLog("[JSSource] ❌ 平台 \(sourceKey) 返回空 URL")
+                        self.emitLog("[JSSource] ❌ 平台 \(sourceKey) 返回空 URL")
                         continuation.resume(returning: nil)
                     } else {
-                        self?.emitLog("[JSSource] ✅ 平台 \(sourceKey) 成功: \(url.prefix(80))")
+                        self.emitLog("[JSSource] ✅ 平台 \(sourceKey) 成功: \(url.prefix(80))")
                         continuation.resume(returning: UnblockResult(url: url, quality: quality, platform: sourceName + "(\(sourceKey))"))
                     }
                 }
@@ -506,6 +549,10 @@ public class JSScriptSource: NCMUnblockSource {
         emitLog("[JSSource] ❌ 所有平台均未匹配到结果")
         return UnblockResult(url: "", quality: quality, platform: sourceName)
     }
+
+    deinit {
+        httpSession.invalidateAndCancel()
+    }
 }
 
 // MARK: - 自定义地址音源
@@ -527,6 +574,14 @@ public struct CustomURLSource: NCMUnblockSource {
         self.urlTemplate = urlTemplate
     }
 
+    private static let httpSession: URLSession = {
+        let config = URLSessionConfiguration.ephemeral
+        config.timeoutIntervalForRequest = 10
+        config.timeoutIntervalForResource = 15
+        config.urlCache = nil
+        return URLSession(configuration: config)
+    }()
+
     public func match(id: Int, title: String?, artist: String?, quality: String) async throws -> UnblockResult {
         let urlStr: String
         if let template = urlTemplate {
@@ -545,7 +600,7 @@ public struct CustomURLSource: NCMUnblockSource {
             throw NCMError.invalidURL
         }
 
-        let (data, response) = try await URLSession.shared.data(from: url)
+        let (data, response) = try await Self.httpSession.data(from: url)
         let statusCode = (response as? HTTPURLResponse)?.statusCode ?? 200
 
         // 尝试解析 JSON
@@ -589,6 +644,14 @@ public class ServerUnblockSource: NCMUnblockSource {
 
     /// GD 音乐台默认 API 地址
     public static let gdDefaultURL = "https://music-api.gdstudio.xyz/api.php"
+
+    private static let httpSession: URLSession = {
+        let config = URLSessionConfiguration.ephemeral
+        config.timeoutIntervalForRequest = 10
+        config.timeoutIntervalForResource = 15
+        config.urlCache = nil
+        return URLSession(configuration: config)
+    }()
 
     public let name: String
     public let sourceType: UnblockSourceType = .httpUrl
@@ -645,8 +708,11 @@ public class ServerUnblockSource: NCMUnblockSource {
         print("[ServerUnblock] 请求: \(urlStr)")
         #endif
 
-        let (data, response) = try await URLSession.shared.data(from: url)
+        let (data, response) = try await Self.httpSession.data(from: url)
         let statusCode = (response as? HTTPURLResponse)?.statusCode ?? 200
+        guard (200...299).contains(statusCode) else {
+            return UnblockResult(url: "", quality: quality, platform: name)
+        }
 
         guard let json = (try? JSONSerialization.jsonObject(with: data)) as? [String: Any] else {
             return UnblockResult(url: "", quality: quality, platform: name)
@@ -854,14 +920,17 @@ extension NCMClient {
         let now = Date()
 
         // 清理过期缓存
-        unblockCache = unblockCache.filter { now.timeIntervalSince($0.value.cachedAt) < unblockCacheTTL }
+        let cachedSnapshot: [Int: (url: String, cachedAt: Date)] = unblockCacheLock.withLock {
+            unblockCache = unblockCache.filter { now.timeIntervalSince($0.value.cachedAt) < unblockCacheTTL }
+            return unblockCache
+        }
 
         // 筛选需要解灰的歌曲 ID（排除缓存命中的）
         let needUnblockIds = dataArray.compactMap { item -> Int? in
             guard needsUnblock(item) else { return nil }
             guard let id = item["id"] as? Int else { return nil }
             // 缓存命中：之前已解灰过，不再重复请求
-            if let cached = unblockCache[id], now.timeIntervalSince(cached.cachedAt) < unblockCacheTTL {
+            if let cached = cachedSnapshot[id], now.timeIntervalSince(cached.cachedAt) < unblockCacheTTL {
                 return nil
             }
             return id
@@ -872,7 +941,7 @@ extension NCMClient {
         for i in 0..<dataArray.count {
             guard needsUnblock(dataArray[i]) else { continue }
             guard let songId = dataArray[i]["id"] as? Int else { continue }
-            if let cached = unblockCache[songId], !cached.url.isEmpty,
+            if let cached = cachedSnapshot[songId], !cached.url.isEmpty,
                now.timeIntervalSince(cached.cachedAt) < unblockCacheTTL {
                 dataArray[i]["url"] = cached.url
                 dataArray[i]["freeTrialInfo"] = NSNull()
@@ -917,7 +986,7 @@ extension NCMClient {
             guard needsUnblock(dataArray[i]) else { continue }
             guard let songId = dataArray[i]["id"] as? Int else { continue }
             // 跳过已从缓存填充的
-            if unblockCache[songId] != nil { continue }
+            if unblockCacheLock.withLock({ unblockCache[songId] != nil }) { continue }
 
             let info = songInfoMap[songId]
 
@@ -938,14 +1007,14 @@ extension NCMClient {
                 modified = true
 
                 // 写入缓存
-                unblockCache[songId] = (url: result.url, cachedAt: now)
+                unblockCacheLock.withLock { unblockCache[songId] = (url: result.url, cachedAt: now) }
 
                 #if DEBUG
                 print("[NCM] ✅ 解灰成功: id=\(songId) 来源=\(result.platform)")
                 #endif
             } else {
                 // 解灰失败也写入缓存（空 URL），防止反复尝试
-                unblockCache[songId] = (url: "", cachedAt: now)
+                unblockCacheLock.withLock { unblockCache[songId] = (url: "", cachedAt: now) }
 
                 #if DEBUG
                 print("[NCM] ❌ 解灰失败: id=\(songId) 所有音源均未匹配（已缓存 \(Int(unblockCacheTTL))s）")

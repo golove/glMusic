@@ -260,12 +260,14 @@ extension PlayerManager {
 
     func trashCurrentFMSong() {
         guard let song = currentSong else { return }
-        Task { _ = try? await NetworkManager.shared.fmTrash(id: song.id) }
+        if !Self.isRunningTests {
+            Task { _ = try? await NetworkManager.shared.fmTrash(id: song.id) }
+        }
         next()
     }
 
     func fetchMoreFMSongsIfNeeded() {
-        guard isPersonalFM, !isFetchingFMSongs,
+        guard !Self.isRunningTests, isPersonalFM, !isFetchingFMSongs,
               Date().timeIntervalSince(lastFmFetchTime) >= 15,
               playlist.count - (currentIndex + 1) <= 1 else { return }
 

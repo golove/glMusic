@@ -119,4 +119,46 @@ final class StreamingCacheManagerTests: XCTestCase {
         XCTAssertNil(hit)
         XCTAssertFalse(FileManager.default.fileExists(atPath: fileURL.path))
     }
+
+    func testStartupReconciliationPrunesOrphansAndMissingRecords() async throws {
+        let tempDir = FileManager.default.temporaryDirectory
+            .appendingPathComponent("streaming_cache_reconcile_\(UUID().uuidString)", isDirectory: true)
+        try FileManager.default.createDirectory(at: tempDir, withIntermediateDirectories: true)
+        defer { try? FileManager.default.removeItem(at: tempDir) }
+
+        let validFile = tempDir.appendingPathComponent("cache_101_exhigh.mp3")
+        try Data(repeating: 0xCC, count: 40_000).write(to: validFile)
+
+        let orphanFile = tempDir.appendingPathComponent("cache_999_exhigh.mp3")
+        try Data(repeating: 0xDD, count: 40_000).write(to: orphanFile)
+
+        let records = [
+            StreamingCacheManager.CacheRecord(
+                songId: 101,
+                quality: "exhigh",
+                audioSpec: nil,
+                fileName: "cache_101_exhigh.mp3",
+                fileSize: 40_000,
+                lastAccessedAt: Date()
+            ),
+            StreamingCacheManager.CacheRecord(
+                songId: 202,
+                quality: "exhigh",
+                audioSpec: nil,
+                fileName: "cache_202_missing.mp3",
+                fileSize: 40_000,
+                lastAccessedAt: Date()
+            )
+        ]
+        try JSONEncoder().encode(records).write(to: tempDir.appendingPathComponent("streaming_cache_index.json"))
+
+        let manager = StreamingCacheManager(cacheDirectory: tempDir)
+        let validHit = await manager.cachedAudio(for: 101, quality: "exhigh")
+        let missingHit = await manager.cachedAudio(for: 202, quality: "exhigh")
+
+        XCTAssertNotNil(validHit)
+        XCTAssertNil(missingHit)
+        XCTAssertTrue(FileManager.default.fileExists(atPath: validFile.path))
+        XCTAssertFalse(FileManager.default.fileExists(atPath: orphanFile.path), "Orphan cache file must be pruned on init")
+    }
 }

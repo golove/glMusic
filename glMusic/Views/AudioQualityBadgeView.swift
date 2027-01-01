@@ -35,6 +35,7 @@ struct AudioQualityBadgeView: View {
         } label: {
             badgePill
         }
+        .frame(minWidth: 66)
         .buttonStyle(.plain)
         .onHover { isHovering = $0 }
         .popover(isPresented: $showQualityPopover, arrowEdge: .bottom) {

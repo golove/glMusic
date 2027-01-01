@@ -27,12 +27,20 @@ class RequestClient {
 
     // MARK: - 初始化
 
+    /// 默认专用 URLSession（避免无限资源超时）
+    private static let defaultSession: URLSession = {
+        let config = URLSessionConfiguration.default
+        config.timeoutIntervalForRequest = 15
+        config.timeoutIntervalForResource = 30
+        return URLSession(configuration: config)
+    }()
+
     /// 初始化请求客户端
     /// - Parameters:
-    ///   - session: URLSession 实例，默认使用 `.shared`
+    ///   - session: URLSession 实例，默认使用带超时的专用会话
     ///   - sessionManager: 会话管理器实例
-    init(session: URLSession = .shared, sessionManager: SessionManager) {
-        self.session = session
+    init(session: URLSession? = nil, sessionManager: SessionManager) {
+        self.session = session ?? Self.defaultSession
         self.sessionManager = sessionManager
     }
 
@@ -105,11 +113,9 @@ class RequestClient {
         if let code = responseBody["code"] as? Int {
             print("[NCM]    响应 code=\(code)")
         }
-        // 输出响应体预览（截断到 500 字符）
-        if let jsonData = try? JSONSerialization.data(withJSONObject: responseBody, options: []),
-           let jsonStr = String(data: jsonData, encoding: .utf8) {
-            let preview = String(jsonStr.prefix(500))
-            print("[NCM]    响应体: \(preview)\(jsonStr.count > 500 ? "..." : "")")
+        // 输出响应体预览（直接切片原始 UTF-8 字节，避免重新 JSONSerialization）
+        if let jsonStr = String(data: responseData.prefix(500), encoding: .utf8) {
+            print("[NCM]    响应体: \(jsonStr)\(responseData.count > 500 ? "..." : "")")
         }
         #endif
 

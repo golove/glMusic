@@ -329,7 +329,20 @@ actor ImagePipelineManager {
 
     nonisolated static func cacheKey(for urlStr: String, targetSize: CGFloat, scale: CGFloat = 2.0) -> String {
         let targetPixelSize = max(32, targetSize * scale)
-        return "cover_\(urlStr)_\(Int(targetPixelSize))"
+        let normalizedURL = normalizeCacheURLString(urlStr)
+        return "cover_\(normalizedURL)_\(Int(targetPixelSize))"
+    }
+
+    private nonisolated static func normalizeCacheURLString(_ urlStr: String) -> String {
+        guard urlStr.contains("/rest/getCoverArt.view"),
+              var components = URLComponents(string: urlStr),
+              let items = components.queryItems, !items.isEmpty else {
+            return urlStr
+        }
+        components.queryItems = items
+            .filter { $0.name != "t" && $0.name != "s" }
+            .sorted { ($0.name, $0.value ?? "") < ($1.name, $1.value ?? "") }
+        return components.url?.absoluteString ?? urlStr
     }
 
     private nonisolated static func storeMemoryCache(cgImage: CGImage, targetSize: CGFloat, cacheKey: String) {
@@ -343,6 +356,15 @@ actor ImagePipelineManager {
         return downsample(data: diskData, maxPixelSize: targetPixelSize)
     }
 
+    private nonisolated static let imageSession: URLSession = {
+        let config = URLSessionConfiguration.default
+        config.urlCache = nil
+        config.requestCachePolicy = .reloadIgnoringLocalCacheData
+        config.timeoutIntervalForRequest = 15
+        config.timeoutIntervalForResource = 30
+        return URLSession(configuration: config)
+    }()
+
     private nonisolated static func fetchAndDecodeCGImage(
         urlStr: String,
         targetPixelSize: CGFloat,
@@ -355,7 +377,7 @@ actor ImagePipelineManager {
             return downsample(url: url, maxPixelSize: targetPixelSize)
         }
 
-        guard let (data, response) = try? await URLSession.shared.data(from: url),
+        guard let (data, response) = try? await imageSession.data(from: url),
               (response as? HTTPURLResponse)?.statusCode == 200,
               !Task.isCancelled else {
             return nil

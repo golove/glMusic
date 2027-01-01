@@ -31,6 +31,10 @@ extension PlayerManager {
             currentArtwork = nil
         }
 
+        if Self.isRunningTests {
+            return
+        }
+
         let localCoverURL = DownloadManager.shared.localCoverURL(for: song.id)
         let remoteCoverStr = song.coverUrl
 
@@ -94,8 +98,46 @@ extension PlayerManager {
         return isMainContentVisible || DesktopLyricsManager.shared.isShowing
     }
 
+    private var isAnyPlaybackUIVisible: Bool {
+        isMainWindowVisible
+            || DesktopLyricsManager.shared.isShowing
+            || (MenuBarIconManager.shared.popover?.isShown ?? false)
+    }
+
+    private var targetTimeObserverTimescale: Int32 {
+        if isLyricsTimingActive { return 15 }
+        return isAnyPlaybackUIVisible ? 4 : 1
+    }
+
+    func flushObservedPlaybackState() {
+        let currentSeconds = latestPlaybackTime
+        guard currentSeconds.isFinite else { return }
+        if abs(currentTime - currentSeconds) > 0.001 {
+            currentTime = currentSeconds
+        }
+        let currentProgress = duration > 0 ? currentSeconds / duration : 0
+        if abs(sliderProgress - currentProgress) > 0.0005 {
+            sliderProgress = currentProgress
+        }
+        let sec = Int(currentSeconds)
+        if currentSecond != sec {
+            currentSecond = sec
+        }
+        if !lyrics.isEmpty {
+            let effectiveTime = max(0, currentSeconds + lyricTimeOffset)
+            let newIdx = LyricsService.shared.findLyricIndex(
+                at: effectiveTime,
+                in: lyrics,
+                currentIndex: currentLyricIndex
+            )
+            if currentLyricIndex != newIdx {
+                currentLyricIndex = newIdx
+            }
+        }
+    }
+
     func updateTimeObserverFrequencyIfNeeded() {
-        let targetTimescale: Int32 = isLyricsTimingActive ? 30 : 4
+        let targetTimescale = targetTimeObserverTimescale
         if currentTimeObserverTimescale != targetTimescale || timeObserver == nil {
             currentTimeObserverTimescale = targetTimescale
             setupTimeObserver()
@@ -109,7 +151,7 @@ extension PlayerManager {
         }
 
         let isLyricsActive = isLyricsTimingActive
-        let targetTimescale: Int32 = isLyricsActive ? 15 : 4
+        let targetTimescale = targetTimeObserverTimescale
         currentTimeObserverTimescale = targetTimescale
         var tickCounter = 0
 
@@ -123,7 +165,7 @@ extension PlayerManager {
                 guard currentSeconds.isFinite else { return }
 
                 if self.pendingSeekId != nil {
-                    if abs(currentSeconds - self.currentTime) < 0.35 {
+                    if abs(currentSeconds - self.latestPlaybackTime) < 0.35 {
                         self.pendingSeekId = nil
                     } else {
                         return
@@ -131,22 +173,26 @@ extension PlayerManager {
                 }
 
                 tickCounter &+= 1
+                self.latestPlaybackTime = currentSeconds
+                self.currentTime = currentSeconds
 
-                if abs(self.currentTime - currentSeconds) > 0.001 {
-                    self.currentTime = currentSeconds
-                }
+                // 15Hz 硬件歌词扫光直推（零 SwiftUI @Observable 通知）
+                self.notifyKaraokeTick(at: currentSeconds)
 
-                // 4Hz 进度条状态更新
-                if !isLyricsActive || (tickCounter % 4 == 0) {
+                let anyUIVisible = self.isAnyPlaybackUIVisible
+
+                // 4Hz 进度条状态更新（主窗口/菜单栏/桌面歌词均不可见时跳过 UI 状态写入）
+                if anyUIVisible && (!isLyricsActive || (tickCounter % 4 == 0)) {
                     let currentProgress = self.duration > 0 ? currentSeconds / self.duration : 0
                     if abs(self.sliderProgress - currentProgress) > 0.0005 {
                         self.sliderProgress = currentProgress
                     }
                 }
 
-                if !self.lyrics.isEmpty {
+                if anyUIVisible && !self.lyrics.isEmpty {
+                    let effectiveTime = max(0, currentSeconds + self.lyricTimeOffset)
                     let newIdx = LyricsService.shared.findLyricIndex(
-                        at: currentSeconds,
+                        at: effectiveTime,
                         in: self.lyrics,
                         currentIndex: self.currentLyricIndex
                     )

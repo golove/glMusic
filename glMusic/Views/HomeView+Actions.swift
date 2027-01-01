@@ -13,6 +13,9 @@ extension HomeView {
             if !banners.isEmpty {
                 focusedId = "banner_0"
                 return .handled
+            } else if !featuredAlbums.isEmpty {
+                focusedId = "featuredAlbum"
+                return .handled
             } else if !playlists.isEmpty {
                 focusedId = "playlist_0"
                 return .handled
@@ -26,6 +29,8 @@ extension HomeView {
         if current.hasPrefix("banner_") {
             guard let idx = Int(current.replacingOccurrences(of: "banner_", with: "")) else { return .ignored }
             return moveFocusFromBanner(idx, direction: direction)
+        } else if current == "featuredAlbum" {
+            return moveFocusFromFeaturedAlbum(direction: direction)
         } else if current.hasPrefix("playlist_") {
             guard let idx = Int(current.replacingOccurrences(of: "playlist_", with: "")) else { return .ignored }
             return moveFocusFromPlaylist(idx, direction: direction)
@@ -50,7 +55,10 @@ extension HomeView {
                 return .handled
             }
         case .down:
-            if !playlists.isEmpty {
+            if !featuredAlbums.isEmpty {
+                focusedId = "featuredAlbum"
+                return .handled
+            } else if !playlists.isEmpty {
                 let targetIdx = min(idx, playlists.count - 1)
                 focusedId = "playlist_\(targetIdx)"
                 return .handled
@@ -60,6 +68,41 @@ extension HomeView {
             }
         case .upward:
             return .ignored
+        }
+        return .ignored
+    }
+
+    private func moveFocusFromFeaturedAlbum(direction: FocusDirection) -> KeyPress.Result {
+        switch direction {
+        case .right:
+            let next = AlbumGalleryLayoutMath.clampedIndex(featuredAlbumIndex + 1, count: featuredAlbums.count)
+            if next != featuredAlbumIndex {
+                withAnimation(.spring(response: 0.42, dampingFraction: 0.84)) {
+                    featuredAlbumIndex = next
+                }
+                return .handled
+            }
+        case .left:
+            let prev = AlbumGalleryLayoutMath.clampedIndex(featuredAlbumIndex - 1, count: featuredAlbums.count)
+            if prev != featuredAlbumIndex {
+                withAnimation(.spring(response: 0.42, dampingFraction: 0.84)) {
+                    featuredAlbumIndex = prev
+                }
+                return .handled
+            }
+        case .upward:
+            if !banners.isEmpty {
+                focusedId = "banner_0"
+                return .handled
+            }
+        case .down:
+            if !playlists.isEmpty {
+                focusedId = "playlist_0"
+                return .handled
+            } else if !newSongs.isEmpty {
+                focusedId = "song_0"
+                return .handled
+            }
         }
         return .ignored
     }
@@ -77,7 +120,10 @@ extension HomeView {
                 return .handled
             }
         case .upward:
-            if !banners.isEmpty {
+            if !featuredAlbums.isEmpty {
+                focusedId = "featuredAlbum"
+                return .handled
+            } else if !banners.isEmpty {
                 let targetIdx = min(idx, banners.count - 1)
                 focusedId = "banner_\(targetIdx)"
                 return .handled
@@ -131,6 +177,16 @@ extension HomeView {
                 handleBannerClick(banners[idx])
                 return .handled
             }
+        } else if current == "featuredAlbum" {
+            guard !featuredAlbums.isEmpty else { return .ignored }
+            let idx = AlbumGalleryLayoutMath.clampedIndex(featuredAlbumIndex, count: featuredAlbums.count)
+            let album = featuredAlbums[idx]
+            if playOnly {
+                Task { await playAlbum(album) }
+            } else {
+                selection = "album_\(album.id)"
+            }
+            return .handled
         } else if current.hasPrefix("playlist_") {
             if let idx = Int(current.replacingOccurrences(of: "playlist_", with: "")),
                idx >= 0 && idx < playlists.count {

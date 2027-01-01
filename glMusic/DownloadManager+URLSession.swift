@@ -130,9 +130,17 @@ extension DownloadManager: URLSessionDownloadDelegate {
         }
 
         let fileSize = (try? FileManager.default.attributesOfItem(atPath: location.path)[.size] as? Int64) ?? 0
-        if fileSize < 1024 {
-            let isHtml = (try? String(contentsOf: location, encoding: .utf8))?.contains("<html") ?? false
-            let errorMsg = isHtml ? "下载音频防盗链拦截或链接失效" : "下载音频文件损坏或不完整"
+        let looksLikeErrorPayload: Bool = {
+            guard let handle = try? FileHandle(forReadingFrom: location) else { return false }
+            defer { try? handle.close() }
+            let head = handle.readData(ofLength: 512)
+            guard let prefix = String(data: head, encoding: .utf8)?
+                .trimmingCharacters(in: .whitespacesAndNewlines)
+                .lowercased() else { return false }
+            return prefix.hasPrefix("<!doctype") || prefix.hasPrefix("<html") || prefix.hasPrefix("{\"code\"")
+        }()
+        if fileSize < 32 * 1024 || looksLikeErrorPayload {
+            let errorMsg = looksLikeErrorPayload ? "下载音频防盗链拦截或链接失效" : "下载音频文件损坏或不完整"
             Task { @MainActor [weak self] in self?.handleDownloadFailed(songId: songId, error: errorMsg) }
             return
         }

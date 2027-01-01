@@ -187,8 +187,6 @@ private struct DesktopHoverControlBar: View {
     @Environment(PlayerManager.self) private var player
     @Environment(ThemeManager.self) private var themeManager
 
-    private var lockedOnly: Bool { false }
-
     var body: some View {
         HStack(spacing: 12) {
             // 拖拽手柄指示
@@ -196,7 +194,6 @@ private struct DesktopHoverControlBar: View {
                 .font(.system(size: 11))
                 .foregroundStyle(.white.opacity(0.65))
                 .help("按住任意空白处或手柄即可拖动窗口".localized)
-                .opacity(lockedOnly ? 0 : 1)
 
             Spacer()
 
@@ -209,8 +206,6 @@ private struct DesktopHoverControlBar: View {
             ) {
                 player.previous()
             }
-            .opacity(lockedOnly ? 0 : 1)
-            .allowsHitTesting(!lockedOnly)
 
             // 悬浮面板里 symbolEffect 形态演变会卡住不换图标，桌面歌词这里不用动效、按状态重建
             AppleMusicPlaybackButton(
@@ -222,8 +217,6 @@ private struct DesktopHoverControlBar: View {
                 player.togglePlay()
             }
             .frame(width: 18, height: 18)
-            .opacity(lockedOnly ? 0 : 1)
-            .allowsHitTesting(!lockedOnly)
             .id(player.isPlaying)
 
             AppleMusicPlaybackButton(
@@ -234,12 +227,10 @@ private struct DesktopHoverControlBar: View {
             ) {
                 player.next()
             }
-            .opacity(lockedOnly ? 0 : 1)
-            .allowsHitTesting(!lockedOnly)
 
             Divider()
                 .frame(height: 10)
-                .opacity(lockedOnly ? 0 : 0.3)
+                .opacity(0.3)
 
             // 字号调节
             Button { manager.decreaseFontSize() } label: {
@@ -249,8 +240,6 @@ private struct DesktopHoverControlBar: View {
             }
             .buttonStyle(.plain)
             .help("调小字号".localized)
-            .opacity(lockedOnly ? 0 : 1)
-            .allowsHitTesting(!lockedOnly)
 
             Button { manager.increaseFontSize() } label: {
                 Text("A+")
@@ -259,12 +248,10 @@ private struct DesktopHoverControlBar: View {
             }
             .buttonStyle(.plain)
             .help("调大字号".localized)
-            .opacity(lockedOnly ? 0 : 1)
-            .allowsHitTesting(!lockedOnly)
 
             Divider()
                 .frame(height: 10)
-                .opacity(lockedOnly ? 0 : 0.3)
+                .opacity(0.3)
 
             // MARK: - 样式与背景调节
             Button {
@@ -276,8 +263,6 @@ private struct DesktopHoverControlBar: View {
             }
             .buttonStyle(.plain)
             .help("个性化桌面歌词背景与外观设置".localized)
-            .opacity(lockedOnly ? 0 : 1)
-            .allowsHitTesting(!lockedOnly)
 
             // 锁定按钮
             Button {
@@ -300,11 +285,8 @@ private struct DesktopHoverControlBar: View {
             }
             .buttonStyle(.plain)
             .help("隐藏桌面歌词 (⇧⌘D)".localized)
-            .opacity(lockedOnly ? 0 : 1)
-            .allowsHitTesting(!lockedOnly)
         }
         .frame(height: 20)
-        .animation(.easeInOut(duration: 0.18), value: lockedOnly)
         .padding(.horizontal, 14)
         .padding(.top, 4)
     }

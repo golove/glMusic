@@ -26,8 +26,56 @@ struct CustomPlaylistDetailView: View {
     }
 
     var body: some View {
-        ScrollView {
-            if let currentPlaylist = playlist {
+        let currentPlaylist = playlist
+        let hasSongs = !(currentPlaylist?.songs.isEmpty ?? true)
+
+        CollapsingDetailScrollView(
+            onBack: onBack,
+            coverURL: currentPlaylist?.coverUrl,
+            coverPlaceholderIcon: "music.note.list",
+            title: currentPlaylist?.name ?? "自建歌单".localized,
+            compactSubtitle: currentPlaylist.map { String(format: "%d 首歌曲".localized, $0.trackCount) },
+            expandedCoverSize: 180,
+            expandedHeaderHeight: 200,
+            collapsedHeaderHeight: 60,
+            tableHeaderHeight: hasSongs ? 22 : 0
+        ) {
+            if let currentPlaylist {
+                expandedInfoSection(currentPlaylist)
+            }
+        } compactTrailing: {
+            if let currentPlaylist {
+                HStack(spacing: 8) {
+                    if !currentPlaylist.songs.isEmpty {
+                        PlaybackActionBar(
+                            songs: currentPlaylist.songs,
+                            downloadHelpText: "下载此歌单中的全部歌曲到本地".localized,
+                            isCompact: true
+                        )
+                    }
+
+                    Button {
+                        newName = currentPlaylist.name
+                        newDesc = currentPlaylist.description
+                        showRenameSheet = true
+                    } label: {
+                        Image(systemName: "pencil")
+                            .font(.system(size: 12, weight: .medium))
+                            .frame(width: 30, height: 30)
+                            .background(.quaternary, in: Circle())
+                            .foregroundStyle(.primary)
+                    }
+                    .buttonStyle(.plain)
+                    .help("编辑歌单名称与描述".localized)
+                }
+            }
+        } tableHeader: {
+            if hasSongs {
+                SongTableHeader()
+                    .tableHeaderFrame(measuredWidth: tableWidth)
+            }
+        } content: {
+            if let currentPlaylist {
                 if currentPlaylist.songs.isEmpty {
                     ContentStateView(
                         icon: "music.note",
@@ -56,27 +104,6 @@ struct CustomPlaylistDetailView: View {
                     .padding(.bottom, 120)
             }
         }
-        .safeAreaInset(edge: .top, spacing: 0) {
-            VStack(spacing: 0) {
-                HStack(alignment: .top) {
-                    if let onBack {
-                        DetailBackButton(onBack: onBack)
-                    }
-                    if let currentPlaylist = playlist {
-                        headerSection(currentPlaylist)
-                            .padding(.leading, onBack == nil ? 24 : 0)
-                            .padding(.trailing, 24)
-                    }
-                }
-                if let currentPlaylist = playlist, !currentPlaylist.songs.isEmpty {
-                    SongTableHeader()
-                        .tableHeaderFrame(measuredWidth: tableWidth)
-                }
-            }  
-            .background(.ultraThinMaterial)
-            .zIndex(1)
-        }
-        .padding(.top, 6)
         .sheet(isPresented: $showRenameSheet) {
             renameSheet
         }
@@ -95,82 +122,71 @@ struct CustomPlaylistDetailView: View {
         }
     }
 
-    private func headerSection(_ currentPlaylist: CustomPlaylist) -> some View {
-        HStack(alignment: .top) {
-            CachedAsyncCoverView(
-                urlString: currentPlaylist.coverUrl,
-                placeholderIcon: "music.note.list",
-                targetSize: 180,
-                cornerRadius: 12
-            )
-            .frame(width: 180, height: 180)
-            .shadow(color: .black.opacity(0.15), radius: 6, y: 3)
+    private func expandedInfoSection(_ currentPlaylist: CustomPlaylist) -> some View {
+        VStack(alignment: .leading, spacing: 8) {
+            Text("自建歌单".localized)
+                .font(.caption)
+                .foregroundStyle(.secondary)
+                .textCase(.uppercase)
 
-            VStack(alignment: .leading, spacing: 8) {
-                Text("自建歌单".localized)
-                    .font(.caption)
+            Text(currentPlaylist.name)
+                .font(.title.bold())
+                .lineLimit(2)
+
+            if !currentPlaylist.description.isEmpty {
+                Text(currentPlaylist.description)
+                    .font(.system(size: 13))
                     .foregroundStyle(.secondary)
-                    .textCase(.uppercase)
-
-                Text(currentPlaylist.name)
-                    .font(.title.bold())
-                    .lineLimit(2)
-
-                if !currentPlaylist.description.isEmpty {
-                    Text(currentPlaylist.description)
-                        .font(.system(size: 13))
-                        .foregroundStyle(.secondary)
-                        .lineLimit(3)
-                }
-
-                Text(String(format: "%d 首歌曲".localized, currentPlaylist.trackCount))
-                    .font(.subheadline)
-                    .foregroundStyle(.secondary)
-
-                Spacer()
-
-                HStack(spacing: 12) {
-                    if !currentPlaylist.songs.isEmpty {
-                        PlaybackActionBar(songs: currentPlaylist.songs, downloadHelpText: "下载此歌单中的全部歌曲到本地".localized)
-                    } else {
-                        Spacer()
-                    }
-
-                    Button {
-                        newName = currentPlaylist.name
-                        newDesc = currentPlaylist.description
-                        showRenameSheet = true
-                    } label: {
-                        HStack(spacing: 4) {
-                            Image(systemName: "pencil")
-                            Text("编辑".localized)
-                        }
-                        .font(.system(size: 12, weight: .medium))
-                        .padding(.horizontal, 14)
-                        .padding(.vertical, 8)
-                        .background(.quaternary, in: Capsule())
-                        .foregroundStyle(.primary)
-                    }
-                    .buttonStyle(.plain)
-                    .help("编辑歌单名称与描述".localized)
-
-                    Button(role: .destructive) {
-                        showDeleteConfirm = true
-                    } label: {
-                        Image(systemName: "trash")
-                            .font(.system(size: 12))
-                            .foregroundStyle(.red.opacity(0.85))
-                            .frame(width: 32, height: 32)
-                            .background(Color.red.opacity(0.1), in: Circle())
-                    }
-                    .buttonStyle(.plain)
-                    .help("删除歌单".localized)
-                }
-                .padding(.bottom, 20)
+                    .lineLimit(3)
             }
-            .padding(.top, 8)
-            .frame(height: 200)
+
+            Text(String(format: "%d 首歌曲".localized, currentPlaylist.trackCount))
+                .font(.subheadline)
+                .foregroundStyle(.secondary)
+
+            Spacer(minLength: 4)
+
+            HStack(spacing: 12) {
+                if !currentPlaylist.songs.isEmpty {
+                    PlaybackActionBar(songs: currentPlaylist.songs, downloadHelpText: "下载此歌单中的全部歌曲到本地".localized)
+                } else {
+                    Spacer()
+                }
+
+                Button {
+                    newName = currentPlaylist.name
+                    newDesc = currentPlaylist.description
+                    showRenameSheet = true
+                } label: {
+                    HStack(spacing: 4) {
+                        Image(systemName: "pencil")
+                        Text("编辑".localized)
+                    }
+                    .font(.system(size: 12, weight: .medium))
+                    .padding(.horizontal, 14)
+                    .padding(.vertical, 8)
+                    .background(.quaternary, in: Capsule())
+                    .foregroundStyle(.primary)
+                }
+                .buttonStyle(.plain)
+                .help("编辑歌单名称与描述".localized)
+
+                Button(role: .destructive) {
+                    showDeleteConfirm = true
+                } label: {
+                    Image(systemName: "trash")
+                        .font(.system(size: 12))
+                        .foregroundStyle(.red.opacity(0.85))
+                        .frame(width: 32, height: 32)
+                        .background(Color.red.opacity(0.1), in: Circle())
+                }
+                .buttonStyle(.plain)
+                .help("删除歌单".localized)
+            }
+            .padding(.bottom, 12)
         }
+        .padding(.top, 10)
+        .frame(height: 200)
     }
 
     private var renameSheet: some View {

@@ -123,6 +123,7 @@ struct NewSongRow: View {
 enum HomeDataCache {
     struct Payload {
         let banners: [APIBanner]
+        let featuredAlbums: [APIAlbumDetail]
         let playlists: [APIPlaylist]
         let newSongs: [APISong]
         let artists: [APIArtistDetail]

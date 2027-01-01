@@ -87,7 +87,7 @@ final class FluidAuraNSView: NSView {
     private static let sharedColorSpace = CGColorSpaceCreateDeviceRGB()
     private static let auraTextureSize = 64
 
-    private let orbCount = 5
+    private let orbCount = 3
     private let baseGradientLayer = CAGradientLayer()
     private var orbLayers: [CALayer] = []
     private var currentSongId: Int = -1
@@ -137,6 +137,7 @@ final class FluidAuraNSView: NSView {
             let orb = CALayer()
             orb.minificationFilter = .linear
             orb.magnificationFilter = .linear
+            orb.drawsAsynchronously = true
             root.addSublayer(orb)
             orbLayers.append(orb)
         }
@@ -189,18 +190,14 @@ final class FluidAuraNSView: NSView {
         let height = bounds.height
         guard width > 20 && height > 20 else { return }
 
-        let orbDiameter = max(width, height) * 0.95
-        let shimmerDiameter = max(width, height) * 0.70
+        let orbDiameter = max(width, height) * 0.68
         let orbBounds = CGRect(x: 0, y: 0, width: orbDiameter, height: orbDiameter)
-        let shimmerBounds = CGRect(x: 0, y: 0, width: shimmerDiameter, height: shimmerDiameter)
 
-        // 四象限舒展分布 + 扩大光斑半径，柔和覆盖画面四角而不出现暗角
+        // 精简为 3 颗柔和低速光斑（26–36s 周期），大幅降低合成开销
         let specs: [(cx: CGFloat, cy: CGFloat, ax: CGFloat, ay: CGFloat, fx: CGFloat, fy: CGFloat, dur: CFTimeInterval)] = [
-            (0.22, 0.24, 0.16, 0.14, 1.0, 2.0, 18.5),
-            (0.78, 0.26, 0.16, 0.14, 1.0, 1.0, 21.2),
-            (0.24, 0.76, 0.16, 0.14, 2.0, 1.0, 16.0),
-            (0.76, 0.74, 0.15, 0.14, 1.0, 2.0, 24.0),
-            (0.50, 0.48, 0.20, 0.14, 1.0, 2.0, 15.0)
+            (0.24, 0.28, 0.14, 0.12, 1.0, 2.0, 26.0),
+            (0.76, 0.30, 0.14, 0.12, 1.0, 1.0, 31.0),
+            (0.50, 0.72, 0.16, 0.12, 2.0, 1.0, 36.0)
         ]
 
         CATransaction.begin()
@@ -208,9 +205,9 @@ final class FluidAuraNSView: NSView {
         baseGradientLayer.frame = bounds
         for (idx, orb) in orbLayers.enumerated() where idx < specs.count {
             let s = specs[idx]
-            orb.bounds = (idx == 4) ? shimmerBounds : orbBounds
+            orb.bounds = orbBounds
             orb.position = CGPoint(x: width * s.cx, y: height * s.cy)
-            orb.opacity = (idx == 4) ? 0.16 : 0.52
+            orb.opacity = 0.48
             orb.removeAllAnimations()
 
             let posAnim = CAKeyframeAnimation(keyPath: "position")
@@ -238,10 +235,9 @@ final class FluidAuraNSView: NSView {
     private func applyColors(from palette: ArtworkColorPalette, animated: Bool) {
         currentPalette = palette
         hasAppliedPaletteTextures = true
-        guard orbLayers.count >= 5 else { return }
+        guard orbLayers.count >= orbCount else { return }
 
         let colors = palette.colors
-        let shimmerMid = palette.accent.blended(withFraction: 0.60, of: .white) ?? .white
 
         CATransaction.begin()
         if animated {
@@ -256,7 +252,7 @@ final class FluidAuraNSView: NSView {
         let baseTint2 = (palette.ambient.blended(withFraction: 0.42, of: palette.baseBackground) ?? palette.ambient).cgColor
         layer?.backgroundColor = baseTint1
         baseGradientLayer.colors = [baseTint0, baseTint1, baseTint2]
-        for idx in 0..<4 {
+        for idx in 0..<orbCount {
             let clr = colors[idx]
             orbLayers[idx].contents = makeRadialGradientImage(
                 colors: [
@@ -269,16 +265,6 @@ final class FluidAuraNSView: NSView {
                 locations: [0.0, 0.30, 0.60, 0.85, 1.0]
             )
         }
-        orbLayers[4].contents = makeRadialGradientImage(
-            colors: [
-                NSColor.white.withAlphaComponent(0.65).cgColor,
-                shimmerMid.withAlphaComponent(0.40).cgColor,
-                shimmerMid.withAlphaComponent(0.18).cgColor,
-                shimmerMid.withAlphaComponent(0.04).cgColor,
-                NSColor.clear.cgColor
-            ],
-            locations: [0.0, 0.28, 0.55, 0.80, 1.0]
-        )
         CATransaction.commit()
     }
 

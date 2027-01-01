@@ -11,6 +11,7 @@ struct DownloadButton: View {
     let song: APISong
     var iconSize: CGFloat = 12
     var hasContextMenu: Bool = false
+    var inactiveColor: Color = .secondary
     @Environment(ThemeManager.self) private var themeManager
     private var downloadManager: DownloadManager { DownloadManager.shared }
 
@@ -41,7 +42,7 @@ struct DownloadButton: View {
                 } else {
                     Image(systemName: "arrow.down.circle")
                         .font(.system(size: iconSize))
-                        .foregroundStyle(.secondary)
+                        .foregroundStyle(inactiveColor)
                         .help("下载此歌曲到本地".localized)
                 }
             }

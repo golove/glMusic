@@ -17,6 +17,7 @@ extension PlayerManager {
     func pause() {
         cancelCrossfade()
         currentPlaybackTask?.cancel()
+        tapAttachTask?.cancel()
         qualityReloadTask?.cancel()
         volumeFadeTask?.cancel()
         if player.timeControlStatus == .playing && player.volume > 0.05 {
@@ -30,7 +31,7 @@ extension PlayerManager {
                 }
                 guard !Task.isCancelled, !self.isPlaying else { return }
                 self.player.pause()
-                self.player.volume = Float(self.volume)
+                self.player.volume = Float(self.volume * self.sleepFadeGain)
             }
         } else {
             player.pause()
@@ -70,9 +71,7 @@ extension PlayerManager {
 
     func togglePlay() {
         if isPlaying {
-            player.pause()
-            isPlaying = false
-            updateNowPlaying()
+            pause()
             return
         }
 
@@ -210,6 +209,7 @@ extension PlayerManager {
                 songId: song.id,
                 title: song.name,
                 artist: song.displayArtist,
+                durationMs: song.durationMs,
                 quality: targetQuality,
                 allowLocalDownload: false
             ) else {
@@ -223,8 +223,13 @@ extension PlayerManager {
             let item = Self.makePlayerItem(url: source.url)
             setupItemStatusObserver(for: item, songId: song.id)
             player.replaceCurrentItem(with: item)
+            tapAttachTask?.cancel()
             if MenuBarIconManager.shared.isAnimationEnabled {
-                Task { @MainActor in await AudioSpectrumManager.shared.attachTap(to: item) }
+                tapAttachTask = Task { @MainActor [weak self] in
+                    await AudioSpectrumManager.shared.attachTap(to: item, activateImmediately: false)
+                    guard let self, !Task.isCancelled, self.player.currentItem === item else { return }
+                    AudioSpectrumManager.shared.activateTap(for: item)
+                }
             }
 
             let isReady = await waitUntilReadyToPlay(item)

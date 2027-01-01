@@ -97,8 +97,10 @@ struct CachedAsyncCoverView: View {
 
         loadTask?.cancel()
         loadTask = Task { @MainActor in
-            do { try await Task.sleep(nanoseconds: 100_000_000) } catch { return }
-            guard !Task.isCancelled else { return }
+            if local == nil, let remote, !remote.isEmpty {
+                do { try await Task.sleep(nanoseconds: 100_000_000) } catch { return }
+                guard !Task.isCancelled else { return }
+            }
 
             if let local {
                 let targetPixelSize = max(32, size * 2)

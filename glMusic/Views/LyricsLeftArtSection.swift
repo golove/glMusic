@@ -15,27 +15,32 @@ struct LyricsLeftArtSection: View {
                 let shadowRadius = min(32, max(18, coverSize * 0.065))
                 let shadowY = min(16, max(8, coverSize * 0.035))
 
-                // 直接复用 PlayerManager 已在后台硬解的 1024px currentArtwork，彻底消除窗口缩放期间反复磁盘解码
+                // 直接复用 PlayerManager 后台硬解的唯一 currentArtwork 管线，加载期间仅显示轻量占位，杜绝重复下载与 512px 解码
                 Group {
                     if let artwork = player.currentArtwork {
                         Image(nsImage: artwork)
                             .resizable()
                             .aspectRatio(contentMode: .fill)
                     } else {
-                        CachedAsyncCoverView(
-                            urlString: song.coverUrl,
-                            placeholderIcon: "music.note",
-                            targetSize: 512,
-                            cornerRadius: coverRadius,
-                            cancelOnDisappear: false,
-                            fixedSize: true
-                        )
+                        Rectangle()
+                            .fill(Color.white.opacity(0.08))
+                            .overlay(
+                                Image(systemName: "music.note")
+                                    .font(.system(size: min(56, coverSize * 0.16), weight: .light))
+                                    .foregroundStyle(.white.opacity(0.28))
+                            )
                     }
                 }
                 .background(Color.clear)
                 .frame(width: coverSize, height: coverSize)
                 .clipShape(RoundedRectangle(cornerRadius: coverRadius))
-                .shadow(color: .black.opacity(0.40), radius: shadowRadius, y: shadowY)
+                .shadow(
+                    color: .black.opacity(player.isPlaying ? 0.42 : 0.28),
+                    radius: player.isPlaying ? shadowRadius : shadowRadius * 0.65,
+                    y: player.isPlaying ? shadowY : shadowY * 0.55
+                )
+                .scaleEffect(player.isPlaying ? 1.0 : 0.94)
+                .animation(.spring(response: 0.45, dampingFraction: 0.78), value: player.isPlaying)
 
                 // 2. 歌曲信息 (标题、艺术家、专辑) - 严格与封面等宽对齐，随封面等比自适应放缩
                 let titleFontSize: CGFloat = min(max(20, coverSize * 0.065), 28)
@@ -63,6 +68,15 @@ struct LyricsLeftArtSection: View {
                             }
                             .buttonStyle(.plain)
                             .help("不喜欢并从私人 FM 移除（不再推荐）".localized)
+                        }
+
+                        if song.id > 0 {
+                            DownloadButton(
+                                song: song,
+                                iconSize: heartIconSize * 0.90,
+                                hasContextMenu: true,
+                                inactiveColor: .white.opacity(0.6)
+                            )
                         }
 
                         Button {

@@ -18,103 +18,29 @@ struct RadioDetailView: View {
     @State private var songs: [APISong] = []
     @State private var isLoading = true
 
+    private var compactSubtitle: String? {
+        var parts: [String] = []
+        if let nick = radio?.djHost?.nickname, !nick.isEmpty {
+            parts.append(nick)
+        }
+        if let pCount = radio?.programCount, pCount > 0 {
+            parts.append(String(format: "%d 期节目".localized, pCount))
+        }
+        return parts.isEmpty ? nil : parts.joined(separator: " · ")
+    }
+
     var body: some View {
-        ScrollView {
-            VStack(alignment: .leading, spacing: 0) {
-                if isLoading {
-                    ProgressView("正在加载电台节目...".localized)
-                        .frame(maxWidth: .infinity, minHeight: 220)
-                } else if programs.isEmpty {
-                    ContentStateView(
-                        icon: "dot.radiowaves.left.and.right",
-                        title: "暂无电台节目".localized,
-                        iconSize: 40,
-                        minHeight: 220
-                    )
-                } else {
-                    LazyVStack(spacing: 0) {
-                        ForEach(programs.indexed()) { item in
-                            RadioProgramRow(
-                                program: item.element,
-                                index: item.index + 1,
-                                isPlaying: player.currentSong?.id == item.element.mainSong?.id,
-                                onPlay: { playProgram(at: item.index) }
-                            )
-                            .onTapGesture(count: 2) {
-                                playProgram(at: item.index)
-                            }
-                        }
-                    }
-
-                    if let desc = radio?.displayDesc, !desc.isEmpty {
-                        ExpandableDescriptionView(title: "电台介绍".localized, text: desc)
-                            .padding(.horizontal, 24)
-                            .padding(.top, 28)
-                    }
-                }
-            }
-        }
-        .safeAreaInset(edge: .top, spacing: 0) {
-            VStack(spacing: 0) {
-                HStack(alignment: .top) {
-                    if let onBack {
-                        topPinnedBar(onBack: onBack)
-                    }
-                    headerSection
-                        .padding(.top, 12)
-                    Spacer()
-                }
-
-                HStack(spacing: 0) {
-                    Text("#").frame(width: 36, alignment: .center)
-                    Text("节目名称".localized).frame(maxWidth: .infinity, alignment: .leading)
-                    Text("收听量".localized).frame(width: 120, alignment: .leading)
-                    Image(systemName: "clock").frame(width: 70, alignment: .trailing)
-                    Text("").frame(width: 60)
-                }
-                .font(.system(size: 11, weight: .medium))
-                .foregroundStyle(.secondary)
-                .padding(.horizontal, 24)
-                .padding(.bottom, 6)
-            }
-            .background(.ultraThinMaterial)
-            .zIndex(2)
-        }
-        .task { await loadData() }
-    }
-
-    private func topPinnedBar(onBack: @escaping () -> Void) -> some View {
-        Button(action: onBack) {
-            HStack(spacing: 4) {
-                Image(systemName: "chevron.left")
-                    .font(.system(size: 14, weight: .semibold))
-                Text("广播".localized)
-                    .font(.system(size: 13, weight: .medium))
-            }
-            .foregroundStyle(.secondary)
-            .padding(.horizontal, 10)
-            .padding(.vertical, 6)
-            .background(.ultraThinMaterial)
-            .clipShape(Capsule())
-            .shadow(color: .black.opacity(0.12), radius: 3, y: 1)
-        }
-        .buttonStyle(.plain)
-        .padding(.leading, 24)
-        .padding(.top, 8)
-    }
-
-    private var headerSection: some View {
-        HStack(alignment: .top, spacing: 20) {
-            CachedAsyncCoverView(
-                urlString: radio?.displayCover ?? radio?.picUrl,
-                placeholderIcon: "dot.radiowaves.left.and.right",
-                targetSize: 140,
-                cornerRadius: 12,
-                cancelOnDisappear: true,
-                fixedSize: true
-            )
-            .shadow(color: .black.opacity(0.2), radius: 8, y: 4)
-
+        CollapsingDetailScrollView(
+            onBack: onBack,
+            coverURL: radio?.displayCover ?? radio?.picUrl,
+            coverPlaceholderIcon: "dot.radiowaves.left.and.right",
+            title: radio?.name ?? "电台详情".localized,
+            compactSubtitle: compactSubtitle,
+            expandedCoverSize: 140,
+            expandedHeaderHeight: 164,
+            collapsedHeaderHeight: 60,
+            tableHeaderHeight: 22
+        ) {
             VStack(alignment: .leading, spacing: 6) {
                 if let cat = radio?.category, !cat.isEmpty {
                     Text(cat)
@@ -157,13 +83,71 @@ struct RadioDetailView: View {
                     }
                 }
 
+                Spacer(minLength: 4)
+
                 PlaybackActionBar(songs: songs, playTitle: "播放全部".localized)
-                    .padding(.top, 4)
+                    .padding(.bottom, 14)
             }
-            .frame(maxWidth: .infinity, alignment: .leading)
+            .padding(.top, 10)
+            .frame(height: 164)
+        } compactTrailing: {
+            if !songs.isEmpty {
+                PlaybackActionBar(
+                    songs: songs,
+                    playTitle: "播放全部".localized,
+                    isCompact: true
+                )
+            }
+        } tableHeader: {
+            HStack(spacing: 0) {
+                Text("#").frame(width: 36, alignment: .center)
+                Text("节目名称".localized).frame(maxWidth: .infinity, alignment: .leading)
+                Text("收听量".localized).frame(width: 120, alignment: .leading)
+                Image(systemName: "clock").frame(width: 70, alignment: .trailing)
+                Text("").frame(width: 60)
+            }
+            .font(.system(size: 11, weight: .medium))
+            .foregroundStyle(.secondary)
+            .padding(.horizontal, 24)
+            .padding(.bottom, 6)
+        } content: {
+            VStack(alignment: .leading, spacing: 0) {
+                if isLoading {
+                    ProgressView("正在加载电台节目...".localized)
+                        .frame(maxWidth: .infinity, minHeight: 220)
+                } else if programs.isEmpty {
+                    ContentStateView(
+                        icon: "dot.radiowaves.left.and.right",
+                        title: "暂无电台节目".localized,
+                        iconSize: 40,
+                        minHeight: 220
+                    )
+                } else {
+                    LazyVStack(spacing: 0) {
+                        ForEach(programs.indexed()) { item in
+                            RadioProgramRow(
+                                program: item.element,
+                                index: item.index + 1,
+                                isPlaying: player.currentSong?.id == item.element.mainSong?.id,
+                                onPlay: { playProgram(at: item.index) }
+                            )
+                            .onTapGesture(count: 2) {
+                                playProgram(at: item.index)
+                            }
+                        }
+                    }
+
+                    if let desc = radio?.displayDesc, !desc.isEmpty {
+                        ExpandableDescriptionView(title: "电台介绍".localized, text: desc)
+                            .padding(.horizontal, 24)
+                            .padding(.top, 28)
+                    }
+
+                    Spacer(minLength: 90)
+                }
+            }
         }
-        .padding(.horizontal, 24)
-        .padding(.bottom, 12)
+        .task { await loadData() }
     }
 
     private func playProgram(at index: Int) {

@@ -18,12 +18,21 @@ enum SharedFormatters {
         return f
     }()
 
+    private static var cachedWeekdayLanguage: AppLanguage?
+    private static let weekdayFormatter: DateFormatter = {
+        let f = DateFormatter()
+        f.dateFormat = "EEEE"
+        return f
+    }()
+
     static var todayDayNumber: String { dayNumberFormatter.string(from: Date()) }
     static var todayWeekday: String {
-        let f = DateFormatter()
-        f.locale = LanguageManager.shared.currentLocale
-        f.dateFormat = "EEEE"
-        return f.string(from: Date())
+        let lang = LanguageManager.shared.currentLanguage
+        if cachedWeekdayLanguage != lang {
+            cachedWeekdayLanguage = lang
+            weekdayFormatter.locale = LanguageManager.shared.currentLocale
+        }
+        return weekdayFormatter.string(from: Date())
     }
 
     private static var cachedPlayCountLanguage: AppLanguage?

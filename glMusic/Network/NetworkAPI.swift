@@ -43,7 +43,8 @@ extension NetworkManager {
         id: Int,
         level: String = "exhigh",
         title: String? = nil,
-        artist: String? = nil
+        artist: String? = nil,
+        durationMs: Int? = nil
     ) async throws -> (url: String?, spec: AudioQualitySpec) {
         let qualityLevel = SoundQualityType(rawValue: level) ?? .exhigh
         let resp = try await client.songUrlV1(ids: [id], level: qualityLevel)
@@ -60,7 +61,8 @@ extension NetworkManager {
         let isHiRes = actualLevel == "hires" || actualLevel == "jymaster" || bitrate >= 1_000_000
         let remainTime = (firstData?["freeTimeTrialPrivilege"] as? [String: Any])?["remainTime"] as? Int ?? 0
         let hasTrialInfo = firstData?["freeTrialInfo"] != nil && !(firstData?["freeTrialInfo"] is NSNull)
-        let isSnippet = remainTime > 0 || hasTrialInfo || rawUrlString.isEmpty
+        let isTrialPath = rawUrlString.contains("/jd-musicrep-ts/")
+        let isSnippet = remainTime > 0 || hasTrialInfo || isTrialPath || rawUrlString.isEmpty
 
         var spec = AudioQualitySpec(
             level: actualLevel,
@@ -81,6 +83,7 @@ extension NetworkManager {
                 qualityLevel: qualityLevel,
                 title: title,
                 artist: artist,
+                durationMs: durationMs,
                 manager: unblockConfig.manager
             ) {
                 AppLogger.network.debug("智能换源成功: songId=\(id) platform=\(unblocked.platform, privacy: .public)")
@@ -95,7 +98,7 @@ extension NetworkManager {
            let fallbackUrl = first["url"] as? String, !fallbackUrl.isEmpty {
             let fallbackRemain = (first["freeTimeTrialPrivilege"] as? [String: Any])?["remainTime"] as? Int ?? 0
             let fallbackTrial = first["freeTrialInfo"] != nil && !(first["freeTrialInfo"] is NSNull)
-            let isFallbackSnippet = fallbackRemain > 0 || fallbackTrial
+            let isFallbackSnippet = fallbackRemain > 0 || fallbackTrial || fallbackUrl.contains("/jd-musicrep-ts/")
             rawUrlString = fallbackUrl
             spec = AudioQualitySpec(
                 level: "exhigh",
@@ -117,26 +120,25 @@ extension NetworkManager {
         qualityLevel: SoundQualityType,
         title: String?,
         artist: String?,
+        durationMs: Int? = nil,
         manager: UnblockManager
     ) async -> UnblockResult? {
         var resolvedTitle = title?.trimmingCharacters(in: .whitespacesAndNewlines)
         var resolvedArtist = artist?.trimmingCharacters(in: .whitespacesAndNewlines)
+        var expectedDuration = Double(max(0, durationMs ?? 0)) / 1000.0
 
-        if (resolvedTitle?.isEmpty != false) || (resolvedArtist?.isEmpty != false) {
+        // 仅在标题、歌手或时长任一缺失时才请求一次 songDetail，避免切 VIP 歌时重复 RSA 加密
+        if (resolvedTitle?.isEmpty != false) || (resolvedArtist?.isEmpty != false) || expectedDuration <= 0 {
             if let detail = try? await songDetail(ids: [id]).first {
                 if resolvedTitle?.isEmpty != false { resolvedTitle = detail.name }
                 if resolvedArtist?.isEmpty != false { resolvedArtist = detail.displayArtist }
+                if expectedDuration <= 0 { expectedDuration = Double(detail.durationMs) / 1000.0 }
             }
         }
-
-        // 期望时长用于识别换源返回的试听片段
-        var expectedDuration: Double = 0
-        if let detail = try? await songDetail(ids: [id]).first {
-            expectedDuration = Double(detail.durationMs) / 1000.0
-        }
+        let capturedExpectedDuration = expectedDuration
         let validator: @Sendable (UnblockResult) async -> Bool = { result in
             guard Self.isPlayableRemoteURL(result.url) else { return false }
-            return await Self.isFullLength(urlString: result.url, expectedDuration: expectedDuration)
+            return await Self.isFullLength(urlString: result.url, expectedDuration: capturedExpectedDuration)
         }
 
         let targetQuality = Self.unblockQualityString(for: qualityLevel)
@@ -165,12 +167,26 @@ extension NetworkManager {
     }
 
 
-    /// 换源链接时长校验：明显短于歌曲时长判定为试听片段；读不到时长则放行
+    /// 换源链接时长校验：明显短于歌曲时长判定为试听片段；读不到时长或探测超时（3.5s）则放行
     nonisolated static func isFullLength(urlString: String, expectedDuration: Double) async -> Bool {
         guard expectedDuration > 60, let url = URL(string: urlString) else { return true }
         let asset = AVURLAsset(url: url)
-        let duration = try? await asset.load(.duration)
-        guard let seconds = duration?.seconds, seconds.isFinite, seconds > 0 else { return true }
+        let seconds: Double? = await withTaskGroup(of: Double?.self) { group in
+            group.addTask {
+                guard let duration = try? await asset.load(.duration),
+                      duration.seconds.isFinite, duration.seconds > 0 else { return nil }
+                return duration.seconds
+            }
+            group.addTask {
+                try? await Task.sleep(for: .seconds(3.5))
+                return nil
+            }
+            let first = await group.next() ?? nil
+            group.cancelAll()
+            asset.cancelLoading()
+            return first
+        }
+        guard let seconds else { return true }
         return seconds >= expectedDuration * 0.8
     }
 
@@ -261,7 +277,11 @@ extension NetworkManager {
     private func normalizeAudioURL(_ urlStr: String?) -> String? {
         guard let urlStr, !urlStr.isEmpty else { return nil }
         guard let url = URL(string: urlStr), let host = url.host?.lowercased() else { return urlStr }
-        if url.scheme?.lowercased() == "http" && (host.hasSuffix(".music.126.net") || host == "music.126.net") {
+        let shouldUpgradeHTTPS = host.hasSuffix(".music.126.net")
+            || host == "music.126.net"
+            || host.hasSuffix(".kuwo.cn")
+            || host == "kuwo.cn"
+        if url.scheme?.lowercased() == "http" && shouldUpgradeHTTPS {
             return urlStr.httpsURL
         }
         return urlStr

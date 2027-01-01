@@ -20,15 +20,28 @@ extension NetworkManager {
                              extract: { (r: TopArtistsResponse) in r.artists ?? [] })
     }
 
-    /// 按地区查歌手（日韩 = 日本+韩国合并交错）
+    /// 按地区查歌手（日韩 = 日本+韩国合并交错，并发请求）
     func artistsByAreas(_ areas: [ArtistArea], limit: Int = 30) async throws -> [APIArtistDetail] {
-        var lists: [[APIArtistDetail]] = []
-        for area in areas {
-            let list = try await cachedList("artists_area_\(area.rawValue)_\(limit)", ttl: 600,
-                                 request: { try await self.client.artistList(area: area, type: .all, limit: limit) },
-                                 extract: { (r: TopArtistsResponse) in r.artists ?? [] })
-            lists.append(list)
+        guard !areas.isEmpty else { return [] }
+        let results: [(Int, [APIArtistDetail])] = try await withThrowingTaskGroup(of: (Int, [APIArtistDetail]).self) { group in
+            for (index, area) in areas.enumerated() {
+                group.addTask {
+                    let list = try await self.cachedList(
+                        "artists_area_\(area.rawValue)_\(limit)",
+                        ttl: 600,
+                        request: { try await self.client.artistList(area: area, type: .all, limit: limit) },
+                        extract: { (r: TopArtistsResponse) in r.artists ?? [] }
+                    )
+                    return (index, list)
+                }
+            }
+            var collected: [(Int, [APIArtistDetail])] = []
+            for try await item in group {
+                collected.append(item)
+            }
+            return collected
         }
+        let lists = results.sorted { $0.0 < $1.0 }.map(\.1)
         guard lists.count > 1 else { return lists.first ?? [] }
         var merged: [APIArtistDetail] = []
         var seen: Set<Int> = []
@@ -122,6 +135,12 @@ extension NetworkManager {
     }
 
     // MARK: - Albums, Toplist & User Playlists
+
+    func newestAlbums(forceRefresh: Bool = false) async throws -> [APIAlbumDetail] {
+        try await cachedList("newest_albums", ttl: 600, forceRefresh: forceRefresh,
+                             request: { try await self.client.albumNewest() },
+                             extract: { (r: NewAlbumsResponse) in r.albums ?? [] })
+    }
 
     func newAlbums(limit: Int = 30, forceRefresh: Bool = false) async throws -> [APIAlbumDetail] {
         try await cachedList("new_albums_\(limit)", ttl: 600, forceRefresh: forceRefresh,

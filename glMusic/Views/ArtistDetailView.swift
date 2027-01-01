@@ -24,8 +24,104 @@ struct ArtistDetailView: View {
 
     private let albumColumns = [GridItem(.adaptive(minimum: 150, maximum: 180), spacing: 20)]
 
+    private var compactSubtitle: String? {
+        var parts: [String] = []
+        if let songsCount = artist?.musicSize, songsCount > 0 {
+            parts.append("%d 首单曲".localized(with: songsCount))
+        }
+        if let albumCount = artist?.albumSize, albumCount > 0 {
+            parts.append("%d 张专辑".localized(with: albumCount))
+        }
+        return parts.isEmpty ? nil : parts.joined(separator: " · ")
+    }
+
     var body: some View {
-        ScrollView {
+        CollapsingDetailScrollView(
+            onBack: onBack,
+            coverURL: artist?.avatarUrl ?? artist?.coverUrl,
+            coverPlaceholderIcon: "music.mic",
+            title: artist?.name ?? "艺人".localized,
+            compactSubtitle: compactSubtitle,
+            expandedCoverSize: 160,
+            expandedHeaderHeight: 182,
+            collapsedHeaderHeight: 60,
+            tableHeaderHeight: hotSongs.isEmpty ? 0 : 32
+        ) {
+            VStack(alignment: .leading, spacing: 6) {
+                Text("艺人".localized)
+                    .font(.caption.bold())
+                    .foregroundStyle(.secondary)
+                    .textCase(.uppercase)
+
+                Text(artist?.name ?? "艺人".localized)
+                    .font(.system(size: 28, weight: .bold))
+                    .lineLimit(1)
+
+                HStack(spacing: 8) {
+                    if let songsCount = artist?.musicSize, songsCount > 0 {
+                        Text("%d 首单曲".localized(with: songsCount))
+                    }
+                    if let albumCount = artist?.albumSize, albumCount > 0 {
+                        Text("· %d 张专辑".localized(with: albumCount))
+                    }
+                }
+                .font(.system(size: 13))
+                .foregroundStyle(.secondary)
+
+                Spacer(minLength: 4)
+
+                HStack {
+                    Text("热门歌曲".localized)
+                        .font(.title2.bold())
+
+                    Button {
+                        player.playAll(hotSongs)
+                    } label: {
+                        HStack(spacing: 4) {
+                            Image(systemName: "play.fill")
+                                .font(.system(size: 10))
+                            Text("播放全部".localized)
+                                .font(.system(size: 12, weight: .medium))
+                        }
+                        .padding(.horizontal, 12)
+                        .padding(.vertical, 6)
+                        .background(themeManager.accentColor, in: Capsule())
+                        .foregroundStyle(.white)
+                    }
+                    .buttonStyle(.plain)
+                }
+                .padding(.bottom, 12)
+            }
+            .padding(.top, 10)
+            .frame(height: 182)
+        } compactTrailing: {
+            if !hotSongs.isEmpty {
+                Button {
+                    player.playAll(hotSongs)
+                } label: {
+                    HStack(spacing: 5) {
+                        Image(systemName: "play.fill")
+                            .font(.system(size: 11))
+                        Text("播放全部".localized)
+                            .font(.system(size: 12, weight: .semibold))
+                    }
+                    .padding(.horizontal, 12)
+                    .padding(.vertical, 6)
+                    .background(themeManager.accentColor, in: Capsule())
+                    .foregroundStyle(.white)
+                }
+                .buttonStyle(.plain)
+            }
+        } tableHeader: {
+            if !hotSongs.isEmpty {
+                HStack(spacing: 0) {
+                    columnHeader
+                    Color.clear.frame(width: 1, height: 1)
+                    columnHeader
+                }
+                .padding(.horizontal, 12)
+            }
+        } content: {
             VStack(alignment: .leading, spacing: 24) {
                 if isLoading {
                     ProgressView("加载艺人资料...".localized)
@@ -68,30 +164,6 @@ struct ArtistDetailView: View {
                 }
             }
         }
-        .safeAreaInset(edge: .top, spacing: 0) {
-            VStack(spacing: 0) {
-                HStack(alignment: .top) {
-                    if let onBack {
-                        DetailBackButton(onBack: onBack)
-                    }
-                    headerSection
-                        .frame(height: 190)
-                        .padding(.leading, onBack == nil ? 24 : 0)
-                    Spacer()
-                }
-
-                if !hotSongs.isEmpty {
-                    HStack(spacing: 0) {
-                        columnHeader
-                        Color.clear.frame(width: 1, height: 1)
-                        columnHeader
-                    }
-                    .padding(.horizontal, 12)
-                }
-            }
-            .background(.ultraThinMaterial)
-        }
-        .padding(.top, 6)
         .task {
             #if DEBUG
             if isPreview {
@@ -144,65 +216,6 @@ struct ArtistDetailView: View {
         }
         .padding(.trailing, 26)
         .frame(maxWidth: .infinity)
-    }
-
-    private var headerSection: some View {
-        HStack(spacing: 24) {
-            CachedAsyncCoverView(
-                urlString: artist?.avatarUrl ?? artist?.coverUrl,
-                placeholderIcon: "music.mic",
-                targetSize: 160,
-                cornerRadius: 12,
-                cancelOnDisappear: true,
-                fixedSize: true
-            )
-            .shadow(color: .black.opacity(0.15), radius: 10, y: 4)
-
-            VStack(alignment: .leading, spacing: 6) {
-                Text("艺人".localized)
-                    .font(.caption.bold())
-                    .foregroundStyle(.secondary)
-                    .textCase(.uppercase)
-
-                Text(artist?.name ?? "艺人".localized)
-                    .font(.system(size: 28, weight: .bold))
-
-                HStack(spacing: 8) {
-                    if let songsCount = artist?.musicSize, songsCount > 0 {
-                        Text("%d 首单曲".localized(with: songsCount))
-                    }
-                    if let albumCount = artist?.albumSize, albumCount > 0 {
-                        Text("· %d 张专辑".localized(with: albumCount))
-                    }
-                }
-                .font(.system(size: 13))
-                .foregroundStyle(.secondary)
-
-                Spacer()
-
-                HStack {
-                    Text("热门歌曲".localized)
-                        .font(.title2.bold())
-
-                    Button {
-                        player.playAll(hotSongs)
-                    } label: {
-                        HStack(spacing: 4) {
-                            Image(systemName: "play.fill")
-                                .font(.system(size: 10))
-                            Text("播放全部".localized)
-                                .font(.system(size: 12, weight: .medium))
-                        }
-                        .padding(.horizontal, 12)
-                        .padding(.vertical, 6)
-                        .background(themeManager.accentColor, in: Capsule())
-                        .foregroundStyle(.white)
-                    }
-                    .buttonStyle(.plain)
-                }
-            }
-            .frame(height: 160)
-        }
     }
 
     private func loadArtist() async {

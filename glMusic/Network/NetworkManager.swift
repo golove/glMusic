@@ -21,7 +21,10 @@ final class NetworkManager: @unchecked Sendable {
         var manager: UnblockManager
     }
 
-    public private(set) var client: NCMClient
+    nonisolated private let clientLock: OSAllocatedUnfairLock<NCMClient>
+    public nonisolated var client: NCMClient {
+        clientLock.withLock { $0 }
+    }
     nonisolated private let unblockLock: OSAllocatedUnfairLock<UnblockSnapshot>
 
     nonisolated var autoUnblockEnabled: Bool {
@@ -30,6 +33,14 @@ final class NetworkManager: @unchecked Sendable {
 
     /// 内存缓存 Cookie，避免每次 isLoggedIn / cookie 读取都触发同步 Keychain XPC (~5.6ms/次 -> <0.0001ms)
     nonisolated let cookieCacheLock = OSAllocatedUnfairLock<String?>(initialState: nil)
+    nonisolated private let initialAudioConfigsLock = OSAllocatedUnfairLock<[UnblockSourceConfig]?>(initialState: nil)
+
+    nonisolated func consumeInitialAudioSourceConfigs() -> [UnblockSourceConfig]? {
+        initialAudioConfigsLock.withLock { state in
+            defer { state = nil }
+            return state
+        }
+    }
 
     static func makeClient() -> NCMClient {
         let newClient = NCMClient()
@@ -38,13 +49,15 @@ final class NetworkManager: @unchecked Sendable {
     }
 
     func resetClientSession() {
-        client = Self.makeClient()
+        clientLock.withLock { $0 = Self.makeClient() }
     }
 
     private init() {
-        self.client = Self.makeClient()
+        let initialClient = Self.makeClient()
+        self.clientLock = OSAllocatedUnfairLock(initialState: initialClient)
         let initialEnabled = AudioSourceManager.loadAutoUnblockEnabled()
         let initialConfigs = AudioSourceManager.loadConfigsSync(from: AppPaths.appSupportFile("audio_sources.json"))
+        self.initialAudioConfigsLock.withLock { $0 = initialConfigs }
         let initialManager = AudioSourceManager.buildSDKManager(from: initialConfigs)
         self.unblockLock = OSAllocatedUnfairLock(
             initialState: UnblockSnapshot(enabled: initialEnabled, manager: initialManager)
@@ -52,12 +65,12 @@ final class NetworkManager: @unchecked Sendable {
 
         if let savedCookie = KeychainHelper.loadCookie(), !savedCookie.isEmpty {
             cookieCacheLock.withLock { $0 = savedCookie }
-            self.client.setCookie(savedCookie)
+            initialClient.setCookie(savedCookie)
         } else if let legacyCookie = UserDefaults.standard.string(forKey: "netease_cookie"), !legacyCookie.isEmpty {
             KeychainHelper.saveCookie(legacyCookie)
             UserDefaults.standard.removeObject(forKey: "netease_cookie")
             cookieCacheLock.withLock { $0 = legacyCookie }
-            self.client.setCookie(legacyCookie)
+            initialClient.setCookie(legacyCookie)
         }
     }
 

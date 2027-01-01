@@ -18,8 +18,87 @@ struct AlbumDetailView: View {
     @State private var isLoading = true
     @State private var tableWidth: CGFloat = 0
 
+    private var compactSubtitle: String? {
+        var parts: [String] = []
+        if let artistName = album?.artist?.name, !artistName.isEmpty {
+            parts.append(artistName)
+        }
+        if let size = album?.size, size > 0 {
+            parts.append("%d 首歌曲".localized(with: size))
+        }
+        return parts.isEmpty ? nil : parts.joined(separator: " · ")
+    }
+
     var body: some View {
-        ScrollView {
+        CollapsingDetailScrollView(
+            onBack: onBack,
+            coverURL: album?.coverUrl ?? album?.picUrl,
+            coverPlaceholderIcon: "square.stack",
+            title: album?.name ?? "专辑".localized,
+            compactSubtitle: compactSubtitle,
+            expandedCoverSize: 180,
+            expandedHeaderHeight: 196,
+            collapsedHeaderHeight: 60,
+            tableHeaderHeight: songs.isEmpty ? 0 : 22
+        ) {
+            VStack(alignment: .leading, spacing: 6) {
+                Text("专辑".localized)
+                    .font(.caption.bold())
+                    .foregroundStyle(.secondary)
+                    .textCase(.uppercase)
+
+                Text(album?.name ?? "专辑".localized)
+                    .font(.system(size: 26, weight: .bold))
+                    .lineLimit(2)
+
+                if let artistName = album?.artist?.name {
+                    Text(artistName)
+                        .font(.system(size: 15, weight: .medium))
+                        .foregroundStyle(themeManager.accentColor)
+                }
+
+                HStack(spacing: 6) {
+                    if let year = album?.publishYear, !year.isEmpty {
+                        Text(year)
+                    }
+                    if let size = album?.size, size > 0 {
+                        Text("· %d 首歌曲".localized(with: size))
+                    }
+                    if let company = album?.company, !company.isEmpty {
+                        Text(String(format: "· %@".localized, company))
+                    }
+                }
+                .font(.system(size: 12))
+                .foregroundStyle(.secondary)
+
+                Spacer(minLength: 4)
+
+                PlaybackActionBar(
+                    songs: songs,
+                    playTitle: "播放全部".localized,
+                    downloadTitle: "下载专辑".localized,
+                    downloadHelpText: "下载此专辑全部歌曲到本地".localized
+                )
+                .padding(.bottom, 10)
+            }
+            .padding(.top, 10)
+            .frame(height: 196)
+        } compactTrailing: {
+            if !songs.isEmpty {
+                PlaybackActionBar(
+                    songs: songs,
+                    playTitle: "播放全部".localized,
+                    downloadTitle: "下载专辑".localized,
+                    downloadHelpText: "下载此专辑全部歌曲到本地".localized,
+                    isCompact: true
+                )
+            }
+        } tableHeader: {
+            if !songs.isEmpty {
+                SongTableHeader(showAlbum: false)
+                    .tableHeaderFrame(measuredWidth: tableWidth)
+            }
+        } content: {
             VStack(alignment: .leading, spacing: 0) {
                 if isLoading {
                     ProgressView("加载专辑中...".localized)
@@ -59,82 +138,7 @@ struct AlbumDetailView: View {
                 }
             }
         }
-        .safeAreaInset(edge: .top, spacing: 0) {
-            VStack(spacing: 0) {
-                HStack(alignment: .top) {
-                    if let onBack {
-                        DetailBackButton(onBack: onBack)
-                    }
-                    headerSection
-                        .padding(.leading, onBack == nil ? 24 : 0)
-                    Spacer()
-                }
-                if !songs.isEmpty {
-                    SongTableHeader(showAlbum: false)
-                        .tableHeaderFrame(measuredWidth: tableWidth)
-                }
-            }  
-            .background(.ultraThinMaterial)
-            .zIndex(3)
-        }
-        .padding(.top, 6)
         .task { await loadAlbum() }
-    }
-
-    private var headerSection: some View {
-        HStack(alignment: .top, spacing: 24) {
-            CachedAsyncCoverView(
-                urlString: album?.coverUrl ?? album?.picUrl,
-                placeholderIcon: "square.stack",
-                targetSize: 180,
-                cornerRadius: 12,
-                cancelOnDisappear: true
-            )
-            .frame(width: 180, height: 180)
-            .shadow(color: .black.opacity(0.12), radius: 8, y: 4)
-
-            VStack(alignment: .leading, spacing: 6) {
-                Text("专辑".localized)
-                    .font(.caption.bold())
-                    .foregroundStyle(.secondary)
-                    .textCase(.uppercase)
-
-                Text(album?.name ?? "专辑".localized)
-                    .font(.system(size: 26, weight: .bold))
-                    .lineLimit(2)
-
-                if let artistName = album?.artist?.name {
-                    Text(artistName)
-                        .font(.system(size: 15, weight: .medium))
-                        .foregroundStyle(themeManager.accentColor)
-                }
-
-                HStack(spacing: 6) {
-                    if let year = album?.publishYear, !year.isEmpty {
-                        Text(year)
-                    }
-                    if let size = album?.size, size > 0 {
-                        Text("· %d 首歌曲".localized(with: size))
-                    }
-                    if let company = album?.company, !company.isEmpty {
-                        Text(String(format: "· %@".localized, company))
-                    }
-                }
-                .font(.system(size: 12))
-                .foregroundStyle(.secondary)
-
-                Spacer()
-
-                PlaybackActionBar(
-                    songs: songs,
-                    playTitle: "播放全部".localized,
-                    downloadTitle: "下载专辑".localized,
-                    downloadHelpText: "下载此专辑全部歌曲到本地".localized
-                )
-                .padding(.bottom, 20)
-            }
-        }
-        .frame(height: 190)
     }
 
     private func loadAlbum() async {

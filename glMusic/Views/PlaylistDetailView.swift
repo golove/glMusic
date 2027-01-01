@@ -18,55 +18,17 @@ struct PlaylistDetailView: View {
     @State private var tableWidth: CGFloat = 0
 
     var body: some View {
-        ScrollView {
-            if isLoading {
-                ProgressView("加载中...".localized)
-                    .frame(maxWidth: .infinity, minHeight: 200)
-            } else if songs.isEmpty {
-                ContentStateView(icon: "music.note", title: "歌单暂无歌曲".localized)
-            } else {
-                LazyVStack(spacing: 0) {
-                    ForEach(songs.indexed()) { item in
-                        UnifiedSongRow(song: item.element, index: item.index + 1, allSongs: songs)
-                    }
-                }
-                .measureTableWidth($tableWidth)
-                .padding(.bottom, 80)
-            }
-        }
-        .safeAreaInset(edge: .top, spacing: 0) {
-            VStack(spacing: 0) {
-                HStack(alignment: .top) {
-                    if let onBack {
-                        DetailBackButton(onBack: onBack)
-                    }
-                    headerSection
-                        .padding(.leading, onBack == nil ? 24 : 0)
-                        .padding(.trailing, 24)
-                }
-                if !songs.isEmpty {
-                    SongTableHeader()
-                        .tableHeaderFrame(measuredWidth: tableWidth)
-                }
-            } 
-            .background(.ultraThinMaterial)
-            .zIndex(1)
-        }
-        .padding(.top, 6)
-        .task { await loadPlaylist() }
-    }
-
-    private var headerSection: some View {
-        HStack(alignment: .top) {
-            CachedAsyncCoverView(
-                urlString: playlist?.displayCover,
-                placeholderIcon: "music.note.list",
-                targetSize: 180,
-                cornerRadius: 12
-            )
-            .frame(width: 180, height: 180)
-            .shadow(color: .black.opacity(0.15), radius: 6, y: 3)
-
+        CollapsingDetailScrollView(
+            onBack: onBack,
+            coverURL: playlist?.displayCover,
+            coverPlaceholderIcon: "music.note.list",
+            title: playlist?.name ?? "歌单".localized,
+            compactSubtitle: playlist?.trackCount.map { String(format: "%d 首歌曲".localized, $0) },
+            expandedCoverSize: 180,
+            expandedHeaderHeight: 200,
+            collapsedHeaderHeight: 60,
+            tableHeaderHeight: songs.isEmpty ? 0 : 22
+        ) {
             VStack(alignment: .leading, spacing: 8) {
                 Text("歌单".localized)
                     .font(.caption)
@@ -90,14 +52,43 @@ struct PlaylistDetailView: View {
                         .foregroundStyle(.secondary)
                 }
 
-                Spacer()
+                Spacer(minLength: 4)
 
                 PlaybackActionBar(songs: songs, downloadHelpText: "下载此歌单中的全部歌曲到本地".localized)
-                    .padding(.bottom, 20)
+                    .padding(.bottom, 12)
             }
-            .padding(.top, 8)
+            .padding(.top, 10)
             .frame(height: 200)
+        } compactTrailing: {
+            if !songs.isEmpty {
+                PlaybackActionBar(
+                    songs: songs,
+                    downloadHelpText: "下载此歌单中的全部歌曲到本地".localized,
+                    isCompact: true
+                )
+            }
+        } tableHeader: {
+            if !songs.isEmpty {
+                SongTableHeader()
+                    .tableHeaderFrame(measuredWidth: tableWidth)
+            }
+        } content: {
+            if isLoading {
+                ProgressView("加载中...".localized)
+                    .frame(maxWidth: .infinity, minHeight: 200)
+            } else if songs.isEmpty {
+                ContentStateView(icon: "music.note", title: "歌单暂无歌曲".localized)
+            } else {
+                LazyVStack(spacing: 0) {
+                    ForEach(songs.indexed()) { item in
+                        UnifiedSongRow(song: item.element, index: item.index + 1, allSongs: songs)
+                    }
+                }
+                .measureTableWidth($tableWidth)
+                .padding(.bottom, 80)
+            }
         }
+        .task { await loadPlaylist() }
     }
 
     private func loadPlaylist() async {

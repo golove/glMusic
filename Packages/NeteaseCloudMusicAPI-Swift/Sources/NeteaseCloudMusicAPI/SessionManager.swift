@@ -47,11 +47,19 @@ public class SessionManager {
     private var _cookies: [String: String]
     private let lock = NSLock()
 
-    /// 当前平台类型
-    public var platformType: PlatformType
+    /// 当前平台类型（线程安全）
+    public var platformType: PlatformType {
+        get { lock.withLock { _platformType } }
+        set { lock.withLock { _platformType = newValue } }
+    }
+    private var _platformType: PlatformType
 
-    /// 匿名令牌（当无 MUSIC_U 时用作 MUSIC_A 的回退值）
-    public var anonymousToken: String
+    /// 匿名令牌（当无 MUSIC_U 时用作 MUSIC_A 的回退值，线程安全）
+    public var anonymousToken: String {
+        get { lock.withLock { _anonymousToken } }
+        set { lock.withLock { _anonymousToken = newValue } }
+    }
+    private var _anonymousToken: String
 
     // MARK: - 静态映射表
 
@@ -107,11 +115,19 @@ public class SessionManager {
 
     // MARK: - 内部属性
 
-    /// 设备唯一标识符（启动时生成，会话生命周期内不变）
-    internal var deviceId: String
+    /// 设备唯一标识符（启动时生成，会话生命周期内不变，线程安全）
+    internal var deviceId: String {
+        get { lock.withLock { _deviceId } }
+        set { lock.withLock { _deviceId = newValue } }
+    }
+    private var _deviceId: String
 
-    /// WNMCID 标识符（启动时生成）
-    internal var wnmcid: String
+    /// WNMCID 标识符（启动时生成，线程安全）
+    internal var wnmcid: String {
+        get { lock.withLock { _wnmcid } }
+        set { lock.withLock { _wnmcid = newValue } }
+    }
+    private var _wnmcid: String
 
     // MARK: - 初始化
 
@@ -125,11 +141,11 @@ public class SessionManager {
         anonymousToken: String = "",
         cookies: [String: String] = [:]
     ) {
-        self.platformType = platformType
-        self.anonymousToken = anonymousToken
+        self._platformType = platformType
+        self._anonymousToken = anonymousToken
         self._cookies = cookies
-        self.deviceId = SessionManager.generateRandomHex(count: 32)
-        self.wnmcid = SessionManager.generateWNMCID()
+        self._deviceId = SessionManager.generateRandomHex(count: 32)
+        self._wnmcid = SessionManager.generateWNMCID()
     }
 
     // MARK: - Cookie 构建（任务 5.2）
@@ -141,10 +157,9 @@ public class SessionManager {
     ///   - crypto: 加密模式
     /// - Returns: 格式化的 Cookie 头字符串（key=value; key=value; ...）
     public func buildCookieHeader(for uri: String, crypto: CryptoMode) -> String {
-        let osInfo = SessionManager.osMap[platformType] ?? SessionManager.osMap[.pc]!
-
         // 整个读取操作在同一把锁内完成，保证一致性
         let cookieDict: [String: String] = lock.withLock {
+            let osInfo = SessionManager.osMap[_platformType] ?? SessionManager.osMap[.pc]!
             let nuid = _cookies["_ntes_nuid"] ?? SessionManager.generateRandomHex(count: 32)
             let nnid = _cookies["_ntes_nnid"] ?? "\(nuid),\(Int(Date().timeIntervalSince1970 * 1000))"
 
@@ -153,10 +168,10 @@ public class SessionManager {
             dict["ntes_kaola_ad"] = "1"
             dict["_ntes_nuid"] = nuid
             dict["_ntes_nnid"] = nnid
-            dict["WNMCID"] = _cookies["WNMCID"] ?? wnmcid
+            dict["WNMCID"] = _cookies["WNMCID"] ?? _wnmcid
             dict["WEVNSM"] = _cookies["WEVNSM"] ?? "1.0.0"
             dict["osver"] = _cookies["osver"] ?? osInfo.osver
-            dict["deviceId"] = _cookies["deviceId"] ?? deviceId
+            dict["deviceId"] = _cookies["deviceId"] ?? _deviceId
             dict["os"] = _cookies["os"] ?? osInfo.os
             dict["channel"] = _cookies["channel"] ?? osInfo.channel
             dict["appver"] = _cookies["appver"] ?? osInfo.appver
@@ -166,7 +181,7 @@ public class SessionManager {
             }
 
             if dict["MUSIC_U"] == nil {
-                dict["MUSIC_A"] = dict["MUSIC_A"] ?? anonymousToken
+                dict["MUSIC_A"] = dict["MUSIC_A"] ?? _anonymousToken
             }
 
             return dict
@@ -180,14 +195,14 @@ public class SessionManager {
     /// - Parameter csrfToken: CSRF 令牌
     /// - Returns: 请求头字典
     public func buildEAPIHeader(csrfToken: String) -> [String: String] {
-        let osInfo = SessionManager.osMap[platformType] ?? SessionManager.osMap[.pc]!
         let timestamp = Int(Date().timeIntervalSince1970)
 
         // 整个读取操作在同一把锁内完成
         return lock.withLock {
+            let osInfo = SessionManager.osMap[_platformType] ?? SessionManager.osMap[.pc]!
             var header: [String: String] = [
                 "osver": _cookies["osver"] ?? osInfo.osver,
-                "deviceId": _cookies["deviceId"] ?? deviceId,
+                "deviceId": _cookies["deviceId"] ?? _deviceId,
                 "os": _cookies["os"] ?? osInfo.os,
                 "appver": _cookies["appver"] ?? osInfo.appver,
                 "versioncode": _cookies["versioncode"] ?? "140",
@@ -205,7 +220,7 @@ public class SessionManager {
             if let musicA = _cookies["MUSIC_A"] {
                 header["MUSIC_A"] = musicA
             } else if _cookies["MUSIC_U"] == nil {
-                header["MUSIC_A"] = anonymousToken
+                header["MUSIC_A"] = _anonymousToken
             }
 
             return header

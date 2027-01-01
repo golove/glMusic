@@ -129,6 +129,7 @@ final class UpdateManager {
                 return
             }
             var request = URLRequest(url: apiURL)
+            request.cachePolicy = .reloadIgnoringLocalCacheData
             request.setValue("application/vnd.github.v3+json", forHTTPHeaderField: "Accept")
             request.setValue("glMusic/\(currentVersion)", forHTTPHeaderField: "User-Agent")
             request.timeoutInterval = 10
@@ -259,11 +260,17 @@ final class UpdateManager {
                 self.statusMessage = "正在校验并解压安装...".localized
 
                 let checksumsAsset = release.checksumsAsset
+                let requiresDigest = (checksumsAsset != nil) || (asset.digest != nil)
                 Task.detached(priority: .userInitiated) {
                     let expectedSHA256 = await self.resolveExpectedSHA256(
                         for: asset,
                         checksumsAsset: checksumsAsset
                     )
+                    if requiresDigest && expectedSHA256 == nil {
+                        try? FileManager.default.removeItem(at: localURL)
+                        await self.updateStatusError("无法获取安装包 SHA-256 校验值，已中止安装".localized)
+                        return
+                    }
                     await self.processAndRelaunch(
                         downloadedFile: localURL,
                         isZip: isZip,
@@ -343,6 +350,7 @@ final class UpdateManager {
             return nil
         }
         var request = URLRequest(url: url)
+        request.cachePolicy = .reloadIgnoringLocalCacheData
         request.timeoutInterval = 15
         guard let (data, response) = try? await URLSession.shared.data(for: request),
               let httpResp = response as? HTTPURLResponse,

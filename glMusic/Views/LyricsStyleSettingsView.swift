@@ -76,9 +76,9 @@ enum LyricsFontSize: String, CaseIterable, Identifiable {
 
     var inactiveFontSize: CGFloat {
         switch self {
-        case .standard: return 20
-        case .large: return 24
-        case .huge: return 28
+        case .standard: return 22
+        case .large: return 27
+        case .huge: return 32
         }
     }
 
@@ -92,17 +92,36 @@ enum LyricsFontSize: String, CaseIterable, Identifiable {
 
     var inactiveTranslationSize: CGFloat {
         switch self {
-        case .standard: return 15
-        case .large: return 18
-        case .huge: return 21
+        case .standard: return 16
+        case .large: return 20
+        case .huge: return 23
         }
     }
 
     var lineSpacing: CGFloat {
         switch self {
-        case .standard: return 14
-        case .large: return 18
-        case .huge: return 24
+        case .standard: return 7
+        case .large: return 9
+        case .huge: return 12
+        }
+    }
+}
+
+/// 歌词背景风格
+enum LyricsBackgroundStyle: String, CaseIterable, Identifiable {
+    case dynamicAura = "dynamicAura"
+    case staticArtwork = "staticArtwork"
+    case appleMusic = "appleMusic"
+    case pureDark = "pureDark"
+
+    var id: String { rawValue }
+
+    var title: String {
+        switch self {
+        case .dynamicAura: return "流光氛围".localized
+        case .staticArtwork: return "柔焦封面".localized
+        case .appleMusic: return "浓郁流光".localized
+        case .pureDark: return "深邃纯黑".localized
         }
     }
 }
@@ -120,6 +139,10 @@ final class LyricsStyleManager {
         didSet { UserDefaults.standard.set(fontSize.rawValue, forKey: "lyrics_font_size") }
     }
 
+    var backgroundStyle: LyricsBackgroundStyle {
+        didSet { UserDefaults.standard.set(backgroundStyle.rawValue, forKey: "lyrics_background_style") }
+    }
+
     var isDepthBlurEnabled: Bool {
         didSet { UserDefaults.standard.set(isDepthBlurEnabled, forKey: "lyrics_depth_blur") }
     }
@@ -128,6 +151,13 @@ final class LyricsStyleManager {
         didSet { UserDefaults.standard.set(isTranslationEnabled, forKey: "lyrics_show_translation") }
     }
 
+    var isRomanizationEnabled: Bool {
+        didSet { UserDefaults.standard.set(isRomanizationEnabled, forKey: "lyrics_show_romanization") }
+    }
+
+    var followArtworkAccent: Bool {
+        didSet { UserDefaults.standard.set(followArtworkAccent, forKey: "lyrics_follow_artwork_accent") }
+    }
 
     private init() {
         let alignRaw = UserDefaults.standard.string(forKey: "lyrics_alignment") ?? LyricsAlignment.leading.rawValue
@@ -136,13 +166,19 @@ final class LyricsStyleManager {
         let sizeRaw = UserDefaults.standard.string(forKey: "lyrics_font_size") ?? LyricsFontSize.standard.rawValue
         self.fontSize = LyricsFontSize(rawValue: sizeRaw) ?? .standard
 
+        let bgRaw = UserDefaults.standard.string(forKey: "lyrics_background_style") ?? LyricsBackgroundStyle.staticArtwork.rawValue
+        self.backgroundStyle = LyricsBackgroundStyle(rawValue: bgRaw) ?? .staticArtwork
+
         self.isDepthBlurEnabled = UserDefaults.standard.object(forKey: "lyrics_depth_blur") as? Bool ?? true
         self.isTranslationEnabled = UserDefaults.standard.object(forKey: "lyrics_show_translation") as? Bool ?? true
+        self.isRomanizationEnabled = UserDefaults.standard.object(forKey: "lyrics_show_romanization") as? Bool ?? true
+        self.followArtworkAccent = UserDefaults.standard.object(forKey: "lyrics_follow_artwork_accent") as? Bool ?? true
     }
 }
 
 /// 放置在 LyricsView 顶栏的歌词样式配置按钮
 struct LyricsStyleButton: View {
+    @Environment(PlayerManager.self) private var player
     @Environment(ThemeManager.self) private var themeManager
     @State private var showPopover = false
     @State private var isHovered = false
@@ -164,6 +200,8 @@ struct LyricsStyleButton: View {
         .help("歌词显示样式".localized)
         .popover(isPresented: $showPopover, arrowEdge: .bottom) {
             LyricsStyleSettingsPopover()
+                .environment(player)
+                .environment(themeManager)
         }
     }
 }

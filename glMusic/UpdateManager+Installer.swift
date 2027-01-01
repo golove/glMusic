@@ -34,6 +34,11 @@ extension UpdateManager {
                     await updateStatusError("安装包 SHA-256 校验失败，已中止安装".localized)
                     return
                 }
+            } else {
+                #if !DEBUG
+                await updateStatusError("缺少安装包 SHA-256 校验值，已中止安装".localized)
+                return
+                #endif
             }
 
             let extractDir = tempDir.appendingPathComponent("extracted")
@@ -136,7 +141,7 @@ extension UpdateManager {
             : bundleURL
     }
 
-    private nonisolated func updateStatusError(_ message: String) async {
+    nonisolated func updateStatusError(_ message: String) async {
         await MainActor.run {
             self.isDownloading = false
             self.errorMessage = message

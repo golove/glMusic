@@ -86,6 +86,7 @@ struct WindowToolbarAccessor: NSViewRepresentable {
         var visibilityObserver: NSViewWindowVisibilityObserver?
         var lastReportedMetrics: WindowTitlebarMetrics?
         var lastScrollerRefreshKey: String?
+        var lastAccentColor: NSColor?
         var onTitlebarMetricsChanged: ((WindowTitlebarMetrics) -> Void)?
         private weak var observedWindow: NSWindow?
         private nonisolated(unsafe) var windowObserverTokens: [NSObjectProtocol] = []
@@ -180,11 +181,13 @@ struct WindowToolbarAccessor: NSViewRepresentable {
     }
 
     func makeNSView(context: Context) -> NSView {
+        let resolvedAccent = NSColor(accentColor ?? ThemeManager.shared.accentColor)
         ThinScrollerConfigurator.shared.configureIfNeeded()
         ThinScrollerConfigurator.shared.updateAccentColor(
-            NSColor(accentColor ?? ThemeManager.shared.accentColor),
+            resolvedAccent,
             in: nil
         )
+        context.coordinator.lastAccentColor = resolvedAccent
         context.coordinator.lastScrollerRefreshKey = scrollerRefreshKey
 
         let view = AccessorHostView()
@@ -208,10 +211,14 @@ struct WindowToolbarAccessor: NSViewRepresentable {
 
     func updateNSView(_ nsView: NSView, context: Context) {
         context.coordinator.onTitlebarMetricsChanged = onTitlebarMetricsChanged
-        ThinScrollerConfigurator.shared.updateAccentColor(
-            NSColor(accentColor ?? ThemeManager.shared.accentColor),
-            in: nsView.window?.contentView
-        )
+        let resolvedAccent = NSColor(accentColor ?? ThemeManager.shared.accentColor)
+        if context.coordinator.lastAccentColor != resolvedAccent {
+            context.coordinator.lastAccentColor = resolvedAccent
+            ThinScrollerConfigurator.shared.updateAccentColor(
+                resolvedAccent,
+                in: nsView.window?.contentView
+            )
+        }
         if context.coordinator.lastScrollerRefreshKey != scrollerRefreshKey {
             context.coordinator.lastScrollerRefreshKey = scrollerRefreshKey
             context.coordinator.scheduleScrollerRefresh(for: nsView.window)

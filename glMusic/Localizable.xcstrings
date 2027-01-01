@@ -10,6 +10,9 @@
     " / " : {
 
     },
+    "-0.5s" : {
+
+    },
     "·" : {
 
     },
@@ -159,6 +162,16 @@
         }
       }
     },
+    "%@ · %@" : {
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "new",
+            "value" : "%1$@ · %2$@"
+          }
+        }
+      }
+    },
     "%@ (%@ / %@)" : {
       "extractionState" : "stale",
       "localizations" : {
@@ -188,6 +201,16 @@
           "stringUnit" : {
             "state" : "new",
             "value" : "%1$@ (%2$lld)"
+          }
+        }
+      }
+    },
+    "%@ %@ · %lld 张专辑 · %lld 个歌单" : {
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "new",
+            "value" : "%1$@ %2$@ · %3$lld 张专辑 · %4$lld 个歌单"
           }
         }
       }
@@ -402,13 +425,41 @@
     "%lld" : {
 
     },
+    "%lld kbps" : {
+
+    },
     "%lld pt" : {
 
+    },
+    "%lld 个音源" : {
+
+    },
+    "%lld 张专辑" : {
+
+    },
+    "%lld 首歌曲 · %@" : {
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "new",
+            "value" : "%1$lld 首歌曲 · %2$@"
+          }
+        }
+      }
     },
     "%lld%%" : {
 
     },
+    "%lldms" : {
+
+    },
     "%lldx" : {
+
+    },
+    "••••••••" : {
+
+    },
+    "+0.5s" : {
 
     },
     "+86" : {
@@ -468,6 +519,9 @@
           }
         }
       }
+    },
+    "admin" : {
+
     },
     "CD 级纯净无损" : {
       "extractionState" : "stale",
@@ -653,6 +707,32 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Hi-Res 高解析度無損"
+          }
+        }
+      }
+    },
+    "https://example.com/sources.json" : {
+
+    },
+    "OIAPI 酷我" : {
+      "extractionState" : "stale",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "OIAPI Kuwo"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "OIAPI 酷我"
+          }
+        },
+        "zh-Hant" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "OIAPI 酷我"
           }
         }
       }
@@ -1437,6 +1517,9 @@
         }
       }
     },
+    "专辑 (%lld)" : {
+
+    },
     "专辑介绍" : {
       "extractionState" : "stale",
       "localizations" : {
@@ -2031,6 +2114,29 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "關閉"
+          }
+        }
+      }
+    },
+    "关闭后使用 App 主题色" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Uses app theme color when off"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "关闭后使用 App 主题色"
+          }
+        },
+        "zh-Hant" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "關閉後使用 App 主題色"
           }
         }
       }
@@ -3503,6 +3609,29 @@
         }
       }
     },
+    "在原歌词下方展示读音辅助" : {
+      "extractionState" : "stale",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Show pronunciation guide below lyrics"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "在原歌词下方展示读音辅助"
+          }
+        },
+        "zh-Hant" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "在原歌詞下方顯示讀音輔助"
+          }
+        }
+      }
+    },
     "在歌曲中搜索..." : {
       "extractionState" : "stale",
       "localizations" : {
@@ -3660,6 +3789,29 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "聲音採樣率"
+          }
+        }
+      }
+    },
+    "复制歌词" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Copy Lyric"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "复制歌词"
+          }
+        },
+        "zh-Hant" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "複製歌詞"
           }
         }
       }
@@ -4391,6 +4543,29 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "已聽過 %d 次"
+          }
+        }
+      }
+    },
+    "已复制" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Copied"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "已复制"
+          }
+        },
+        "zh-Hant" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "已複製"
           }
         }
       }
@@ -6662,6 +6837,29 @@
         }
       }
     },
+    "时间偏移" : {
+      "extractionState" : "stale",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Time Offset"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "时间偏移"
+          }
+        },
+        "zh-Hant" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "時間偏移"
+          }
+        }
+      }
+    },
     "昨天 %@" : {
       "extractionState" : "stale",
       "localizations" : {
@@ -6796,6 +6994,29 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "顯示歌詞翻譯 (如有)"
+          }
+        }
+      }
+    },
+    "显示罗马音/音译" : {
+      "extractionState" : "stale",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Show Romanization"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "显示罗马音/音译"
+          }
+        },
+        "zh-Hant" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "顯示羅馬音/音譯"
           }
         }
       }
@@ -7554,6 +7775,29 @@
         }
       }
     },
+    "本地行级歌词" : {
+      "extractionState" : "stale",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Local Line-Synced"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "本地行级歌词"
+          }
+        },
+        "zh-Hant" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "本地行級歌詞"
+          }
+        }
+      }
+    },
     "本地资料库" : {
       "extractionState" : "stale",
       "localizations" : {
@@ -7577,6 +7821,29 @@
         }
       }
     },
+    "本地逐字歌词" : {
+      "extractionState" : "stale",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Local Word-Synced"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "本地逐字歌词"
+          }
+        },
+        "zh-Hant" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "本地逐字歌詞"
+          }
+        }
+      }
+    },
     "松开以导入本地音频文件到资料库" : {
       "extractionState" : "stale",
       "localizations" : {
@@ -7596,6 +7863,29 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "放開以匯入音訊檔案至資料庫"
+          }
+        }
+      }
+    },
+    "柔焦封面" : {
+      "extractionState" : "stale",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Cover"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "柔焦封面"
+          }
+        },
+        "zh-Hant" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "柔焦封面"
           }
         }
       }
@@ -8175,6 +8465,32 @@
         }
       }
     },
+    "歌曲 (%lld)" : {
+
+    },
+    "歌词匹配与同步" : {
+      "extractionState" : "stale",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Lyrics Matching & Sync"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "歌词匹配与同步"
+          }
+        },
+        "zh-Hant" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "歌詞匹配與同步"
+          }
+        }
+      }
+    },
     "歌词字号" : {
       "extractionState" : "stale",
       "localizations" : {
@@ -8240,6 +8556,29 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "歌詞載入中..."
+          }
+        }
+      }
+    },
+    "歌词高亮跟随封面" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Match Cover Color"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "歌词高亮跟随封面"
+          }
+        },
+        "zh-Hant" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "歌詞高亮跟隨封面"
           }
         }
       }
@@ -8817,6 +9156,29 @@
         }
       }
     },
+    "流光氛围" : {
+      "extractionState" : "stale",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Aura"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "流光氛围"
+          }
+        },
+        "zh-Hant" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "流光氛圍"
+          }
+        }
+      }
+    },
     "流行" : {
       "extractionState" : "stale",
       "localizations" : {
@@ -8909,6 +9271,29 @@
         }
       }
     },
+    "浓郁流光" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Apple"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "浓郁流光"
+          }
+        },
+        "zh-Hant" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "濃郁流光"
+          }
+        }
+      }
+    },
     "海风清蓝" : {
       "extractionState" : "stale",
       "localizations" : {
@@ -8928,6 +9313,29 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "海風清藍"
+          }
+        }
+      }
+    },
+    "深邃纯黑" : {
+      "extractionState" : "stale",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Dark"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "深邃纯黑"
+          }
+        },
+        "zh-Hant" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "深邃純黑"
           }
         }
       }
@@ -9549,6 +9957,29 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "點擊解鎖"
+          }
+        }
+      }
+    },
+    "点击重置时间偏移" : {
+      "extractionState" : "stale",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Click to reset time offset"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "点击重置时间偏移"
+          }
+        },
+        "zh-Hant" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "點擊重置時間偏移"
           }
         }
       }
@@ -10358,6 +10789,29 @@
         }
       }
     },
+    "私有曲库歌词" : {
+      "extractionState" : "stale",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Private Library Lyrics"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "私有曲库歌词"
+          }
+        },
+        "zh-Hant" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "私有曲庫歌詞"
+          }
+        }
+      }
+    },
     "移至底部" : {
       "extractionState" : "stale",
       "localizations" : {
@@ -10676,6 +11130,29 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "精選"
+          }
+        }
+      }
+    },
+    "精选专辑" : {
+      "extractionState" : "stale",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Featured Albums"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "精选专辑"
+          }
+        },
+        "zh-Hant" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "精選專輯"
           }
         }
       }
@@ -11342,6 +11819,29 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "蜜桃日落"
+          }
+        }
+      }
+    },
+    "行级歌词 · 网易云" : {
+      "extractionState" : "stale",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Line-Synced · NetEase"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "行级歌词 · 网易云"
+          }
+        },
+        "zh-Hant" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "行級歌詞 · 網易雲"
           }
         }
       }
@@ -12124,6 +12624,75 @@
         }
       }
     },
+    "逐字歌词 · ELRC" : {
+      "extractionState" : "stale",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Word-Synced · ELRC"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "逐字歌词 · ELRC"
+          }
+        },
+        "zh-Hant" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "逐字歌詞 · ELRC"
+          }
+        }
+      }
+    },
+    "逐字歌词 · 网易云" : {
+      "extractionState" : "stale",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Word-Synced · NetEase"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "逐字歌词 · 网易云"
+          }
+        },
+        "zh-Hant" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "逐字歌詞 · 網易雲"
+          }
+        }
+      }
+    },
+    "逐字歌词 · 酷狗" : {
+      "extractionState" : "stale",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Word-Synced · Kugou"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "逐字歌词 · 酷狗"
+          }
+        },
+        "zh-Hant" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "逐字歌詞 · 酷狗"
+          }
+        }
+      }
+    },
     "通用 JS 脚本 (%d 字符)" : {
       "extractionState" : "stale",
       "localizations" : {
@@ -12189,6 +12758,29 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "重新載入"
+          }
+        }
+      }
+    },
+    "重新匹配" : {
+      "extractionState" : "stale",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Re-match"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "重新匹配"
+          }
+        },
+        "zh-Hant" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "重新匹配"
           }
         }
       }

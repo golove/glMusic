@@ -176,11 +176,105 @@ nonisolated struct LyricResponse: Codable, Sendable {
     let tlyric: LyricContent?
     let klyric: LyricContent?
     let yrc: LyricContent?
+    let ytlrc: LyricContent?
+    let romalrc: LyricContent?
+    let yromalrc: LyricContent?
     let code: Int?
+
+    init(
+        lrc: LyricContent? = nil,
+        tlyric: LyricContent? = nil,
+        klyric: LyricContent? = nil,
+        yrc: LyricContent? = nil,
+        ytlrc: LyricContent? = nil,
+        romalrc: LyricContent? = nil,
+        yromalrc: LyricContent? = nil,
+        code: Int? = nil
+    ) {
+        self.lrc = lrc
+        self.tlyric = tlyric
+        self.klyric = klyric
+        self.yrc = yrc
+        self.ytlrc = ytlrc
+        self.romalrc = romalrc
+        self.yromalrc = yromalrc
+        self.code = code
+    }
 }
 
 nonisolated struct LyricContent: Codable, Sendable {
     let lyric: String?
+}
+
+nonisolated struct LyricTrackContext: Sendable, Hashable {
+    let songId: Int
+    let title: String
+    let artist: String
+    let durationMs: Int
+
+    init(songId: Int, title: String = "", artist: String = "", durationMs: Int = 0) {
+        self.songId = songId
+        self.title = title
+        self.artist = artist
+        self.durationMs = durationMs
+    }
+}
+
+nonisolated enum LyricSourceKind: String, Sendable, Equatable {
+    case neteaseYRC
+    case neteaseKLyric
+    case kugouKRC
+    case localYRC
+    case enhancedLRC
+    case neteaseLRC
+    case localLRC
+    case privateServer
+    case none
+
+    var isWordSynced: Bool {
+        switch self {
+        case .neteaseYRC, .neteaseKLyric, .kugouKRC, .localYRC, .enhancedLRC:
+            return true
+        case .neteaseLRC, .localLRC, .privateServer, .none:
+            return false
+        }
+    }
+
+    nonisolated var localizationKey: String {
+        switch self {
+        case .neteaseYRC: return "逐字歌词 · 网易云"
+        case .neteaseKLyric: return "逐字歌词 · 网易云"
+        case .kugouKRC: return "逐字歌词 · 酷狗"
+        case .localYRC: return "本地逐字歌词"
+        case .enhancedLRC: return "逐字歌词 · ELRC"
+        case .neteaseLRC: return "行级歌词 · 网易云"
+        case .localLRC: return "本地行级歌词"
+        case .privateServer: return "私有曲库歌词"
+        case .none: return "暂无歌词"
+        }
+    }
+
+    @MainActor var displayName: String {
+        localizationKey.localized
+    }
+}
+
+nonisolated struct ResolvedLyricsPayload: Sendable {
+    let yrc: String?
+    let lrc: String?
+    let translation: String?
+    let romanization: String?
+    let source: LyricSourceKind
+    let lines: [LyricLine]
+
+    static let empty = ResolvedLyricsPayload(
+        yrc: nil,
+        lrc: nil,
+        translation: nil,
+        romanization: nil,
+        source: .none,
+        lines: []
+    )
 }
 
 // MARK: - Parsed Lyric Word & Line
@@ -197,6 +291,7 @@ nonisolated struct LyricLine: Identifiable, Equatable, Sendable {
     let time: TimeInterval
     let text: String
     var translation: String?
+    var romanization: String?
     var duration: TimeInterval
     let words: [LyricWord]
     /// 预计算每词累计字符权重前缀和（长度 = words.count + 1），使 30Hz 逐字进度计算降为 O(log w) 零分配
@@ -209,12 +304,14 @@ nonisolated struct LyricLine: Identifiable, Equatable, Sendable {
         time: TimeInterval,
         text: String,
         translation: String? = nil,
+        romanization: String? = nil,
         duration: TimeInterval = 0,
         words: [LyricWord] = []
     ) {
         self.time = time
         self.text = text
         self.translation = translation
+        self.romanization = romanization
         self.duration = duration
         self.words = words
         if words.isEmpty {

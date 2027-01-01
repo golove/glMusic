@@ -26,6 +26,7 @@ extension PlayerManager {
             var nextItem: AVPlayerItem?
             var nextSpec: AudioQualitySpec?
             let preloadedHitLyrics: [LyricLine]? = (self.preloadedSongId == nextSong.id) ? self.preloadedLyrics : nil
+            let preloadedHitSource: LyricSourceKind = (self.preloadedSongId == nextSong.id) ? self.preloadedLyricSource : .none
 
             if self.preloadedSongId == nextSong.id, let item = self.preloadedItem {
                 nextItem = item
@@ -33,11 +34,13 @@ extension PlayerManager {
                 self.preloadedItem = nil
                 self.preloadedSongId = nil
                 self.preloadedLyrics = nil
+                self.preloadedLyricSource = .none
                 self.preloadedAudioSpec = nil
             } else if let source = try? await self.resolveAudioSource(
                 songId: nextSong.id,
                 title: nextSong.name,
                 artist: nextSong.displayArtist,
+                durationMs: nextSong.durationMs,
                 quality: self.soundQuality.rawValue
             ) {
                 nextItem = Self.makePlayerItem(url: source.url)
@@ -48,8 +51,15 @@ extension PlayerManager {
                 self.isCrossfading = false
                 self.crossfadingTargetSong = nil
                 self.crossfadingTargetItem = nil
+                self.crossfadingTargetSpec = nil
+                self.crossfadingTargetLyrics = nil
+                self.crossfadingTargetLyricSource = .none
                 return
             }
+
+            self.crossfadingTargetSpec = nextSpec
+            self.crossfadingTargetLyrics = preloadedHitLyrics
+            self.crossfadingTargetLyricSource = preloadedHitSource
 
             if MenuBarIconManager.shared.isAnimationEnabled {
                 await AudioSpectrumManager.shared.attachTap(to: incomingItem, activateImmediately: false)
@@ -84,7 +94,8 @@ extension PlayerManager {
                 to: nextSong,
                 with: incomingItem,
                 audioSpec: nextSpec,
-                preloadedLyrics: preloadedHitLyrics
+                preloadedLyrics: preloadedHitLyrics,
+                preloadedSource: preloadedHitSource
             )
         }
     }
@@ -98,16 +109,24 @@ extension PlayerManager {
         crossfadeTask = nil
         fadePlayer.volume = Float(volume * sleepFadeGain)
         player.volume = 0.0
-        let hitLyrics = (preloadedSongId == targetSong.id) ? preloadedLyrics : nil
-        let hitSpec = (preloadedSongId == targetSong.id) ? preloadedAudioSpec : nil
-        finishCrossfade(to: targetSong, with: targetItem, audioSpec: hitSpec, preloadedLyrics: hitLyrics)
+        let hitLyrics = crossfadingTargetLyrics
+        let hitSource = crossfadingTargetLyricSource
+        let hitSpec = crossfadingTargetSpec
+        finishCrossfade(
+            to: targetSong,
+            with: targetItem,
+            audioSpec: hitSpec,
+            preloadedLyrics: hitLyrics,
+            preloadedSource: hitSource
+        )
     }
 
     func finishCrossfade(
         to nextSong: APISong,
         with item: AVPlayerItem,
         audioSpec: AudioQualitySpec? = nil,
-        preloadedLyrics hitLyrics: [LyricLine]? = nil
+        preloadedLyrics hitLyrics: [LyricLine]? = nil,
+        preloadedSource hitSource: LyricSourceKind = .none
     ) {
         guard isCrossfading else { return }
 
@@ -155,12 +174,31 @@ extension PlayerManager {
         fetchArtwork(for: nextSong, sessionId: sessionId)
 
         currentLyricIndex = 0
-        Task { await loadLyrics(for: nextSong.id, sessionId: sessionId, initialLyrics: hitLyrics) }
+        currentLyricSource = .none
+        loadLyricOffset(for: nextSong.id)
+        if Self.isRunningTests {
+            if let hitLyrics {
+                lyrics = hitLyrics
+                currentLyricSource = hitSource
+            }
+        } else {
+            Task {
+                await loadLyrics(
+                    for: nextSong,
+                    sessionId: sessionId,
+                    initialLyrics: hitLyrics,
+                    initialSource: hitSource
+                )
+            }
+        }
 
         isCrossfading = false
         crossfadeTask = nil
         crossfadingTargetSong = nil
         crossfadingTargetItem = nil
+        crossfadingTargetSpec = nil
+        crossfadingTargetLyrics = nil
+        crossfadingTargetLyricSource = .none
         AppLogger.playback.debug("交叉渐变平滑完成: \(nextSong.name, privacy: .private)")
     }
 
@@ -170,6 +208,9 @@ extension PlayerManager {
         crossfadeTask = nil
         crossfadingTargetSong = nil
         crossfadingTargetItem = nil
+        crossfadingTargetSpec = nil
+        crossfadingTargetLyrics = nil
+        crossfadingTargetLyricSource = .none
         fadePlayer.pause()
         fadePlayer.replaceCurrentItem(with: nil)
         fadePlayer.volume = 0.0

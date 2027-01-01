@@ -78,14 +78,16 @@ extension DownloadManager {
                 id: song.id,
                 level: "lossless",
                 title: song.name,
-                artist: song.displayArtist
+                artist: song.displayArtist,
+                durationMs: song.durationMs
             )
             if (resolved.url == nil || resolved.url?.isEmpty == true) && !Task.isCancelled {
                 resolved = try await NetworkManager.shared.songURLWithSpec(
                     id: song.id,
                     level: "standard",
                     title: song.name,
-                    artist: song.displayArtist
+                    artist: song.displayArtist,
+                    durationMs: song.durationMs
                 )
             }
 
@@ -115,18 +117,6 @@ extension DownloadManager {
             let audioFileName = "\(safeTitle).\(ext)"
             let audioDestination = downloadsDirectory.appendingPathComponent(audioFileName)
 
-            // 附属歌词与封面在后台并发拉取并落盘，不阻塞主线程磁盘写
-            let dirURL = downloadsDirectory
-            let songId = song.id
-            let songName = song.name
-            let coverUrlStr = song.coverUrl
-
-            async let lyricTask: String? = Self.fetchAndSaveLyrics(songId: songId, songName: songName, to: dirURL)
-            async let coverTask: String? = Self.fetchAndSaveCover(songId: songId, coverUrlStr: coverUrlStr, to: dirURL)
-            let (lyricFileName, coverFileName) = await (lyricTask, coverTask)
-
-            guard !Task.isCancelled, activeSongIds.contains(song.id) else { return }
-
             let downloadedSong = DownloadedSong(
                 id: song.id,
                 name: song.name,
@@ -135,20 +125,41 @@ extension DownloadManager {
                 coverUrl: song.coverUrl,
                 durationMs: song.durationMs,
                 fileName: audioFileName,
-                localCoverName: coverFileName,
-                localLyricName: lyricFileName,
+                localCoverName: nil,
+                localLyricName: nil,
                 fileSize: 0,
                 downloadedAt: Date(),
                 artistId: song.artists?.first?.id,
                 albumId: song.album?.id
             )
 
+            // 立即启动音频流下载，不再串行等待歌词与封面网络请求
             let task = urlSession.downloadTask(with: remoteAudioURL)
             task.taskDescription = "\(song.id)"
-
             pendingItems[song.id] = (downloadedSong, audioDestination)
             downloadTasks[song.id] = task
             task.resume()
+
+            // 附属歌词与封面在后台与音频下载并行拉取并落盘，完成后回填元数据
+            let dirURL = downloadsDirectory
+            let coverUrlStr = song.coverUrl
+            let songId = song.id
+            Task { @MainActor [weak self] in
+                async let lyricTask: String? = Self.fetchAndSaveLyrics(song: song, to: dirURL)
+                async let coverTask: String? = Self.fetchAndSaveCover(songId: songId, coverUrlStr: coverUrlStr, to: dirURL)
+                let (lyricFileName, coverFileName) = await (lyricTask, coverTask)
+                guard let self, (lyricFileName != nil || coverFileName != nil) else { return }
+                if var pending = self.pendingItems[songId] {
+                    pending.song.localLyricName = lyricFileName ?? pending.song.localLyricName
+                    pending.song.localCoverName = coverFileName ?? pending.song.localCoverName
+                    self.pendingItems[songId] = pending
+                } else if var finished = self.downloadedSongsById[songId] {
+                    finished.localLyricName = lyricFileName ?? finished.localLyricName
+                    finished.localCoverName = coverFileName ?? finished.localCoverName
+                    self.upsertDownloadedSong(finished)
+                    self.saveMetadata()
+                }
+            }
         } catch {
             guard !Task.isCancelled, activeSongIds.contains(song.id) else { return }
             self.activeDownloads.removeValue(forKey: song.id)
@@ -157,23 +168,47 @@ extension DownloadManager {
         }
     }
 
-    private nonisolated static func fetchAndSaveLyrics(songId: Int, songName: String, to dirURL: URL) async -> String? {
-        guard let lyricResp = try? await NetworkManager.shared.lyrics(id: songId),
-              !Task.isCancelled,
-              let lrcText = lyricResp.lrc?.lyric, !lrcText.isEmpty else {
-            return nil
+    private nonisolated static func fetchAndSaveLyrics(song: APISong, to dirURL: URL) async -> String? {
+        let context = LyricTrackContext(
+            songId: song.id,
+            title: song.name,
+            artist: song.displayArtist,
+            durationMs: song.durationMs
+        )
+        let payload = await LyricsService.shared.resolveLyricsPayload(
+            for: context,
+            preferOnlineWordUpgrade: true,
+            forceRefresh: false
+        )
+        guard !Task.isCancelled else { return nil }
+
+        let yrcText = payload.yrc
+        let lrcText = payload.lrc
+        let hasYrc = (yrcText?.isEmpty == false)
+        let hasLrc = (lrcText?.isEmpty == false)
+        guard hasYrc || hasLrc else { return nil }
+
+        let lrcName = "\(song.id)_\(Self.sanitizeFileName(song.name)).lrc"
+        if let lrcText, !lrcText.isEmpty {
+            try? lrcText.write(to: dirURL.appendingPathComponent(lrcName), atomically: true, encoding: .utf8)
         }
-        let lrcName = "\(songId)_\(Self.sanitizeFileName(songName)).lrc"
-        try? lrcText.write(to: dirURL.appendingPathComponent(lrcName), atomically: true, encoding: .utf8)
-        if let transText = lyricResp.tlyric?.lyric, !transText.isEmpty {
-            try? transText.write(to: dirURL.appendingPathComponent("\(songId)_trans.lrc"), atomically: true, encoding: .utf8)
+        if let yrcText, !yrcText.isEmpty {
+            try? yrcText.write(to: dirURL.appendingPathComponent("\(song.id).yrc"), atomically: true, encoding: .utf8)
         }
-        return lrcName
+        if let transText = payload.translation, !transText.isEmpty {
+            try? transText.write(to: dirURL.appendingPathComponent("\(song.id)_trans.lrc"), atomically: true, encoding: .utf8)
+        }
+        if let romaText = payload.romanization, !romaText.isEmpty {
+            try? romaText.write(to: dirURL.appendingPathComponent("\(song.id)_roma.lrc"), atomically: true, encoding: .utf8)
+        }
+        return hasLrc ? lrcName : "\(song.id).yrc"
     }
 
     private nonisolated static func fetchAndSaveCover(songId: Int, coverUrlStr: String?, to dirURL: URL) async -> String? {
         guard let coverUrlStr, let coverRemoteURL = URL(string: coverUrlStr),
-              let (coverData, _) = try? await URLSession.shared.data(from: coverRemoteURL),
+              let (coverData, response) = try? await URLSession.shared.data(from: coverRemoteURL),
+              let httpResp = response as? HTTPURLResponse, (200...299).contains(httpResp.statusCode),
+              coverData.count >= 256,
               !Task.isCancelled else {
             return nil
         }
@@ -208,8 +243,10 @@ extension DownloadManager {
             try? fm.removeItem(at: directory.appendingPathComponent(song.fileName))
             if let lrc = song.localLyricName {
                 try? fm.removeItem(at: directory.appendingPathComponent(lrc))
-                try? fm.removeItem(at: directory.appendingPathComponent("\(song.id)_trans.lrc"))
             }
+            try? fm.removeItem(at: directory.appendingPathComponent("\(song.id)_trans.lrc"))
+            try? fm.removeItem(at: directory.appendingPathComponent("\(song.id)_roma.lrc"))
+            try? fm.removeItem(at: directory.appendingPathComponent("\(song.id).yrc"))
             if let cov = song.localCoverName {
                 try? fm.removeItem(at: directory.appendingPathComponent(cov))
             }

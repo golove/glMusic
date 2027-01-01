@@ -74,9 +74,38 @@ extension DownloadManager {
         )
 
         let dirURL = downloadsDirectory
+        // 并发提取元数据（上限 4 路，nonisolated 脱离主线程），再按顺序去重与落盘，避免 100+ 文件串行阻塞
+        var extractedMetadata: [Int: LocalAudioMetadata] = [:]
+        await withTaskGroup(of: (Int, LocalAudioMetadata).self) { group in
+            var nextIdx = 0
+            let total = audioFiles.count
+            let initialBatch = min(4, total)
+            for _ in 0..<initialBatch {
+                let idx = nextIdx
+                let url = audioFiles[idx]
+                nextIdx += 1
+                group.addTask {
+                    let meta = await self.extractMetadata(from: url)
+                    return (idx, meta)
+                }
+            }
+            while let (idx, meta) = await group.next() {
+                extractedMetadata[idx] = meta
+                if nextIdx < total {
+                    let upcomingIdx = nextIdx
+                    let url = audioFiles[upcomingIdx]
+                    nextIdx += 1
+                    group.addTask {
+                        let nextMeta = await self.extractMetadata(from: url)
+                        return (upcomingIdx, nextMeta)
+                    }
+                }
+            }
+        }
+
         for (index, fileURL) in audioFiles.enumerated() {
             importStatusMessage = "正在导入 (%d/%d)：%@".localized(with: index + 1, audioFiles.count, fileURL.lastPathComponent)
-            let metadata = await extractMetadata(from: fileURL)
+            guard let metadata = extractedMetadata[index] else { continue }
             let result = await Self.processSingleAudioImportOffMain(
                 fileURL: fileURL,
                 metadata: metadata,
@@ -209,9 +238,28 @@ extension DownloadManager {
         downloadsDirectory: URL
     ) -> String? {
         guard let lyric = lyricText, !lyric.isEmpty else { return nil }
-        let lyricFileName = "local_\(abs(songId))_\(safeTitle).lrc"
+        let service = LyricsService.shared
+        let contentToSave: String
+        let ext: String
+        if service.looksLikeYRC(lyric) {
+            contentToSave = lyric
+            ext = "yrc"
+        } else if service.looksLikeKRC(lyric) {
+            let parsed = service.parseKRC(krc: lyric)
+            if !parsed.isEmpty {
+                contentToSave = service.serializeToYRC(parsed)
+                ext = "yrc"
+            } else {
+                contentToSave = lyric
+                ext = "lrc"
+            }
+        } else {
+            contentToSave = lyric
+            ext = "lrc"
+        }
+        let lyricFileName = "local_\(abs(songId))_\(safeTitle).\(ext)"
         let targetLyricURL = downloadsDirectory.appendingPathComponent(lyricFileName)
-        try? lyric.write(to: targetLyricURL, atomically: true, encoding: .utf8)
+        try? contentToSave.write(to: targetLyricURL, atomically: true, encoding: .utf8)
         return lyricFileName
     }
 
@@ -277,8 +325,8 @@ extension DownloadManager {
         for byte in filename.utf8 {
             hasherValue = ((hasherValue << 5) &+ hasherValue) &+ UInt64(byte)
         }
-        let positive = Int(hasherValue & 0x7FFFFFFF)
-        let safePositive = positive == 0 ? 1 : positive
-        return -safePositive
+        // 严格限定在 [-1_999_999_999, -1]，避免与 PrivateLibraryManager (-2_000_000_001 以下) 重叠
+        let offset = Int(hasherValue % 1_999_999_999) + 1
+        return -offset
     }
 }

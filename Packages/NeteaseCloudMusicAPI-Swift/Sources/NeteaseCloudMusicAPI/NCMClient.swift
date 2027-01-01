@@ -31,6 +31,9 @@ public class NCMClient {
     /// 需要先设置 `unblockManager` 并注册音源
     public var autoUnblock: Bool = false
 
+    /// 解灰缓存锁，防止并发读写字典引发竞态崩溃
+    internal let unblockCacheLock = NSLock()
+
     /// 自动解灰缓存：记录已解灰过的歌曲 ID 及其结果 URL
     /// 避免同一首歌反复解灰导致无限重试（如第三方源返回的 URL 播放失败时）
     /// key = 歌曲 ID，value = (解灰 URL, 缓存时间)
@@ -42,7 +45,7 @@ public class NCMClient {
 
     /// 清除解灰缓存
     public func clearUnblockCache() {
-        unblockCache.removeAll()
+        unblockCacheLock.withLock { unblockCache.removeAll() }
     }
 
     /// 网易云音乐主域名（WeAPI / LinuxAPI 使用）

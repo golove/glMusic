@@ -36,7 +36,9 @@ extension DownloadManager {
         var tags = await extractCommonMetadata(from: asset)
         await fillMissingFormatMetadata(from: asset, into: &tags)
 
-        let lyricText = tags.lyric ?? loadCompanionLyrics(for: fileURL)
+        let lyricText = loadCompanionLyrics(for: fileURL, extensions: ["yrc", "YRC", "krc", "KRC"])
+            ?? tags.lyric
+            ?? loadCompanionLyrics(for: fileURL, extensions: ["lrc", "LRC"])
         let resolved = resolveSongInfo(filename: filename, title: tags.title, artist: tags.artist, album: tags.album)
 
         return LocalAudioMetadata(
@@ -104,12 +106,18 @@ extension DownloadManager {
         return trimmed.isEmpty ? nil : trimmed
     }
 
-    private nonisolated func loadCompanionLyrics(for fileURL: URL) -> String? {
+    private nonisolated func loadCompanionLyrics(
+        for fileURL: URL,
+        extensions: [String] = ["yrc", "YRC", "krc", "KRC", "lrc", "LRC"]
+    ) -> String? {
         let base = fileURL.deletingPathExtension()
         let encodings: [String.Encoding] = [.utf8, .unicode, Self.gbkEncoding]
-        for ext in ["lrc", "LRC"] {
+        for ext in extensions {
             let candidate = base.appendingPathExtension(ext)
             guard let data = try? Data(contentsOf: candidate), !data.isEmpty else { continue }
+            if ext.lowercased() == "krc", let decrypted = LyricsService.shared.decryptKRC(data), !decrypted.isEmpty {
+                return decrypted
+            }
             for encoding in encodings {
                 if let text = String(data: data, encoding: encoding), !text.isEmpty {
                     return text

@@ -28,8 +28,13 @@ struct LyricsView: View {
                 let maxFromHeight = max(240, availableHeight * 0.46 - 20)
                 let maxFromWidth = max(240, availableWidth * 0.30)
                 let coverSize: CGFloat = min(max(260, min(maxFromHeight, maxFromWidth)), 520)
-                let rightColumnWidth: CGFloat = min(max(460, availableWidth * 0.38), 720)
-                let columnSpacing: CGFloat = min(max(48, availableWidth * 0.05), 88)
+                let leadingInset: CGFloat = min(max(72, availableWidth * 0.10), 150)
+                let trailingInset: CGFloat = min(max(24, availableWidth * 0.032), 48)
+                let columnSpacing: CGFloat = min(max(44, availableWidth * 0.045), 76)
+                let rightColumnWidth: CGFloat = min(
+                    max(480, availableWidth - leadingInset - coverSize - columnSpacing - trailingInset),
+                    980
+                )
 
                 HStack(alignment: .center, spacing: columnSpacing) {
                     LyricsLeftArtSection(selection: $selection, coverSize: coverSize)
@@ -38,6 +43,8 @@ struct LyricsView: View {
                     LyricsScrollAreaView()
                         .frame(width: rightColumnWidth, height: availableHeight)
                 }
+                .padding(.leading, leadingInset)
+                .padding(.trailing, trailingInset)
                 .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .center)
             }
 
@@ -66,6 +73,7 @@ struct LyricsBackgroundArtwork: View {
 struct LyricsTopBarView: View {
     @Environment(PlayerManager.self) private var player
     @Environment(ThemeManager.self) private var themeManager
+    private var desktopLyrics = DesktopLyricsManager.shared
     @State private var isLeftReturnHovered = false
     @State private var isRightControlsHovered = false
 
@@ -94,6 +102,18 @@ struct LyricsTopBarView: View {
             Spacer()
 
             HStack(spacing: 12) {
+                Button {
+                    desktopLyrics.toggle()
+                } label: {
+                    Image(systemName: desktopLyrics.isShowing ? "captions.bubble.fill" : "captions.bubble")
+                        .font(.system(size: 15, weight: .medium))
+                        .foregroundStyle(desktopLyrics.isShowing ? themeManager.accentColor : .white.opacity(0.85))
+                        .frame(width: 26, height: 26)
+                        .contentShape(Rectangle())
+                }
+                .buttonStyle(.plain)
+                .help(desktopLyrics.isShowing ? "隐藏桌面悬浮歌词".localized : "显示桌面悬浮歌词".localized)
+
                 LyricsStyleButton()
                 AudioDevicePickerButton(style: .lyrics)
                 VolumeControlView(

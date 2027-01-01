@@ -27,12 +27,20 @@ struct AudioSourceSettingsView: View {
     @Environment(\.dismiss) private var dismiss
     @Environment(ThemeManager.self) private var themeManager
     @State private var sourceManager = AudioSourceManager.shared
+    @State private var healthObserver = AudioSourceHealthObserver.shared
 
     @State private var showAddCustomSheet = false
     @State private var customSourceType: CustomSourceKindOption = .customHTTP
     @State private var customName = ""
     @State private var customURL = ""
     @State private var customTemplate = ""
+
+    @State private var showAddSubscriptionSheet = false
+    @State private var subscriptionName = ""
+    @State private var subscriptionURL = ""
+    @State private var isSubmittingSubscription = false
+    @State private var isRefreshingAllSubscriptions = false
+    @State private var refreshingSubscriptionId: UUID?
 
     @State private var errorMessage: String?
     @State private var statusMessage: String?
@@ -55,7 +63,7 @@ struct AudioSourceSettingsView: View {
     }
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 16) {
+        VStack(alignment: .leading, spacing: 14) {
             headerSection
 
             Divider()
@@ -63,6 +71,8 @@ struct AudioSourceSettingsView: View {
             autoUnblockToggleCard
 
             sourcesListSection
+
+            subscriptionsSection
 
             cacheSection
 
@@ -75,14 +85,16 @@ struct AudioSourceSettingsView: View {
             footerButtons
         }
         .padding(20)
-        .frame(width: 560, height: 540)
+        .frame(width: 600, height: 640)
         .background { SheetVisualEffectBackground().ignoresSafeArea() }
-        
         .task {
             await refreshCacheSize()
         }
         .sheet(isPresented: $showAddCustomSheet) {
             addCustomSourceSheet
+        }
+        .sheet(isPresented: $showAddSubscriptionSheet) {
+            addSubscriptionSheet
         }
     }
 
@@ -102,7 +114,7 @@ struct AudioSourceSettingsView: View {
             VStack(alignment: .leading, spacing: 3) {
                 Text("音源与试听设置".localized)
                     .font(.system(size: 16, weight: .bold))
-                Text("当歌曲受限仅返回 30s 试听时，按顺序尝试已启用音源，且不会缓存试听片段".localized)
+                Text("当歌曲受限仅返回 30s 试听时，按顺序尝试已启用音源，连续失败自动短期熔断跳过".localized)
                     .font(.system(size: 11.5))
                     .foregroundStyle(.secondary)
             }
@@ -136,15 +148,36 @@ struct AudioSourceSettingsView: View {
 
     private var sourcesListSection: some View {
         VStack(alignment: .leading, spacing: 8) {
-            HStack {
+            HStack(spacing: 6) {
                 Text("音源优先级队列".localized)
                     .font(.system(size: 12.5, weight: .semibold))
                     .foregroundStyle(.secondary)
                 Spacer()
+
+                Button {
+                    Task {
+                        await healthObserver.probeAll(sourceManager.sources)
+                    }
+                } label: {
+                    if healthObserver.isProbingAll {
+                        HStack(spacing: 4) {
+                            ProgressView().controlSize(.mini)
+                            Text("检测中".localized)
+                        }
+                        .font(.system(size: 11.5, weight: .medium))
+                    } else {
+                        Label("检测全部".localized, systemImage: "stethoscope")
+                            .font(.system(size: 11.5, weight: .medium))
+                    }
+                }
+                .buttonStyle(.bordered)
+                .controlSize(.small)
+                .disabled(healthObserver.isProbingAll || sourceManager.sources.isEmpty)
+
                 Button {
                     importJSScriptFile()
                 } label: {
-                    Label("导入 JS 脚本".localized, systemImage: "doc.badge.plus")
+                    Label("导入 JS".localized, systemImage: "doc.badge.plus")
                         .font(.system(size: 11.5, weight: .medium))
                 }
                 .buttonStyle(.bordered)
@@ -158,7 +191,7 @@ struct AudioSourceSettingsView: View {
                     errorMessage = nil
                     showAddCustomSheet = true
                 } label: {
-                    Label("添加服务地址".localized, systemImage: "link.badge.plus")
+                    Label("添加服务".localized, systemImage: "link.badge.plus")
                         .font(.system(size: 11.5, weight: .medium))
                 }
                 .buttonStyle(.bordered)
@@ -180,7 +213,9 @@ struct AudioSourceSettingsView: View {
     }
 
     private func sourceRow(_ source: UnblockSourceConfig, index: Int, total: Int) -> some View {
-        HStack(spacing: 10) {
+        let health = healthObserver.record(for: source.id)
+
+        return HStack(spacing: 10) {
             Text("#\(index + 1)")
                 .font(.system(size: 11, weight: .semibold, design: .monospaced))
                 .foregroundStyle(.secondary)
@@ -199,6 +234,17 @@ struct AudioSourceSettingsView: View {
                         .padding(.vertical, 1.5)
                         .background(themeManager.accentColor.opacity(0.14), in: Capsule())
                         .foregroundStyle(themeManager.accentColor)
+
+                    if source.isFromSubscription {
+                        Text("订阅".localized)
+                            .font(.system(size: 9.5, weight: .semibold))
+                            .padding(.horizontal, 5)
+                            .padding(.vertical, 1.5)
+                            .background(Color.blue.opacity(0.14), in: Capsule())
+                            .foregroundStyle(.blue)
+                    }
+
+                    healthBadge(for: health)
                 }
 
                 Text(source.detailDescription)
@@ -208,6 +254,21 @@ struct AudioSourceSettingsView: View {
             }
 
             Spacer()
+
+            Button {
+                Task { await healthObserver.probeSingle(source) }
+            } label: {
+                if case .checking = health.status {
+                    ProgressView().controlSize(.mini).frame(width: 20, height: 20)
+                } else {
+                    Image(systemName: "bolt.horizontal.circle")
+                        .font(.system(size: 12))
+                        .foregroundStyle(.secondary)
+                        .frame(width: 20, height: 20)
+                }
+            }
+            .buttonStyle(.plain)
+            .help("测试此音源连通性".localized)
 
             HStack(spacing: 2) {
                 Button {
@@ -259,7 +320,148 @@ struct AudioSourceSettingsView: View {
         }
         .padding(.horizontal, 10)
         .padding(.vertical, 8)
-        .background(.background.opacity(0.75), in: RoundedRectangle(cornerRadius: 8))
+        .background(.background.opacity(0.15), in: RoundedRectangle(cornerRadius: 8))
+    }
+
+    @ViewBuilder
+    private func healthBadge(for record: AudioSourceHealthRecord) -> some View {
+        switch record.status {
+        case .unknown:
+            EmptyView()
+        case .checking:
+            HStack(spacing: 3) {
+                Circle().fill(.secondary).frame(width: 6, height: 6)
+                Text("测速中".localized)
+                    .font(.system(size: 9.5))
+                    .foregroundStyle(.secondary)
+            }
+        case .healthy(let latencyMs):
+            HStack(spacing: 3) {
+                Circle().fill(latencyMs < 500 ? Color.green : Color.orange).frame(width: 6, height: 6)
+                Text("\(latencyMs)ms")
+                    .font(.system(size: 9.5, weight: .medium, design: .monospaced))
+                    .foregroundStyle(latencyMs < 500 ? .green : .orange)
+            }
+        case .degraded(let reason):
+            HStack(spacing: 3) {
+                Circle().fill(.orange).frame(width: 6, height: 6)
+                Text(record.isInCooldown() ? "熔断 \(record.remainingCooldownSeconds())s" : reason)
+                    .font(.system(size: 9.5, weight: .medium))
+                    .foregroundStyle(.orange)
+                    .lineLimit(1)
+            }
+        case .unreachable(let reason):
+            HStack(spacing: 3) {
+                Circle().fill(.red).frame(width: 6, height: 6)
+                Text(record.isInCooldown() ? "熔断 \(record.remainingCooldownSeconds())s" : reason)
+                    .font(.system(size: 9.5, weight: .medium))
+                    .foregroundStyle(.red)
+                    .lineLimit(1)
+            }
+        }
+    }
+
+    // MARK: - Subscriptions Section
+
+    private var subscriptionsSection: some View {
+        VStack(alignment: .leading, spacing: 6) {
+            HStack {
+                Text("远程音源订阅".localized)
+                    .font(.system(size: 12.5, weight: .semibold))
+                    .foregroundStyle(.secondary)
+                Spacer()
+
+                if !sourceManager.subscriptions.isEmpty {
+                    Button {
+                        Task { await refreshAllSubscriptions() }
+                    } label: {
+                        if isRefreshingAllSubscriptions {
+                            ProgressView().controlSize(.mini)
+                        } else {
+                            Label("刷新全部".localized, systemImage: "arrow.clockwise")
+                                .font(.system(size: 11, weight: .medium))
+                        }
+                    }
+                    .buttonStyle(.bordered)
+                    .controlSize(.small)
+                    .disabled(isRefreshingAllSubscriptions)
+                }
+
+                Button {
+                    subscriptionName = ""
+                    subscriptionURL = ""
+                    errorMessage = nil
+                    showAddSubscriptionSheet = true
+                } label: {
+                    Label("添加订阅".localized, systemImage: "dot.radiowaves.up.forward")
+                        .font(.system(size: 11, weight: .medium))
+                }
+                .buttonStyle(.bordered)
+                .controlSize(.small)
+            }
+
+            if sourceManager.subscriptions.isEmpty {
+                Text("支持订阅远程 JSON 清单，刷新时仅更新订阅源并保留个人本地配置".localized)
+                    .font(.system(size: 11))
+                    .foregroundStyle(.secondary)
+                    .padding(.horizontal, 10)
+                    .padding(.vertical, 8)
+                    .frame(maxWidth: .infinity, alignment: .leading)
+                    .background(.quaternary.opacity(0.32), in: RoundedRectangle(cornerRadius: 8))
+            } else {
+                VStack(spacing: 5) {
+                    ForEach(sourceManager.subscriptions) { sub in
+                        HStack(spacing: 8) {
+                            VStack(alignment: .leading, spacing: 1) {
+                                HStack(spacing: 6) {
+                                    Text(sub.name)
+                                        .font(.system(size: 12, weight: .semibold))
+                                        .lineLimit(1)
+                                    Text("\(sub.sourceCount) 个音源")
+                                        .font(.system(size: 10))
+                                        .foregroundStyle(.secondary)
+                                }
+                                Text(sub.lastError ?? sub.url)
+                                    .font(.system(size: 10))
+                                    .foregroundStyle(sub.lastError != nil ? .red : .secondary)
+                                    .lineLimit(1)
+                            }
+                            Spacer()
+                            Button {
+                                Task { await refreshSingleSubscription(id: sub.id, name: sub.name) }
+                            } label: {
+                                if refreshingSubscriptionId == sub.id {
+                                    ProgressView().controlSize(.mini).frame(width: 20, height: 20)
+                                } else {
+                                    Image(systemName: "arrow.clockwise")
+                                        .font(.system(size: 11))
+                                        .frame(width: 20, height: 20)
+                                }
+                            }
+                            .buttonStyle(.plain)
+                            .help("刷新此订阅".localized)
+
+                            Button(role: .destructive) {
+                                sourceManager.removeSubscription(id: sub.id)
+                                statusMessage = "已移除订阅「\(sub.name)」及其音源"
+                            } label: {
+                                Image(systemName: "trash")
+                                    .font(.system(size: 11))
+                                    .foregroundStyle(.red.opacity(0.8))
+                                    .frame(width: 20, height: 20)
+                            }
+                            .buttonStyle(.plain)
+                            .help("删除订阅".localized)
+                        }
+                        .padding(.horizontal, 10)
+                        .padding(.vertical, 6)
+                        .background(.background.opacity(0.75), in: RoundedRectangle(cornerRadius: 8))
+                    }
+                }
+                .padding(6)
+                .background(.quaternary.opacity(0.32), in: RoundedRectangle(cornerRadius: 10))
+            }
+        }
     }
 
     // MARK: - Cache Section
@@ -298,6 +500,7 @@ struct AudioSourceSettingsView: View {
         HStack {
             Button("恢复默认".localized) {
                 sourceManager.resetToDefault()
+                AudioSourceHealthTracker.shared.resetAll()
                 errorMessage = nil
                 statusMessage = "已恢复默认音源配置".localized
             }
@@ -363,6 +566,19 @@ struct AudioSourceSettingsView: View {
                     .textFieldStyle(.roundedBorder)
             }
 
+            if customSourceType == .customHTTP,
+               AudioSourceManager.isScriptURL(customURL),
+               !AudioSourceManager.isHTTPS(customURL),
+               !AudioSourceManager.isLoopback(customURL) {
+                HStack(spacing: 6) {
+                    Image(systemName: "exclamationmark.shield.fill")
+                        .foregroundStyle(.orange)
+                    Text("远程 JS 脚本建议使用 HTTPS 地址，避免传输过程中被篡改".localized)
+                        .font(.system(size: 11))
+                        .foregroundStyle(.orange)
+                }
+            }
+
             if customSourceType == .customHTTP {
                 VStack(alignment: .leading, spacing: 4) {
                     Text("URL 模板（可选，支持 {baseURL} {id} {quality} {br}）".localized)
@@ -399,6 +615,65 @@ struct AudioSourceSettingsView: View {
         .background { SheetVisualEffectBackground().ignoresSafeArea() }
     }
 
+    // MARK: - Add Subscription Sub-sheet
+
+    private var addSubscriptionSheet: some View {
+        VStack(alignment: .leading, spacing: 14) {
+            Text("添加远程音源订阅".localized)
+                .font(.system(size: 15, weight: .bold))
+
+            Text("指向包含 sources 数组的 JSON 清单，刷新时仅更新该订阅条目，不影响手动添加的音源。".localized)
+                .font(.system(size: 11.5))
+                .foregroundStyle(.secondary)
+
+            VStack(alignment: .leading, spacing: 4) {
+                Text("订阅名称（可选）".localized)
+                    .font(.system(size: 11.5, weight: .medium))
+                    .foregroundStyle(.secondary)
+                TextField("例如：自维护音源清单".localized, text: $subscriptionName)
+                    .textFieldStyle(.roundedBorder)
+            }
+
+            VStack(alignment: .leading, spacing: 4) {
+                Text("订阅 JSON 地址".localized)
+                    .font(.system(size: 11.5, weight: .medium))
+                    .foregroundStyle(.secondary)
+                TextField("https://example.com/sources.json", text: $subscriptionURL)
+                    .textFieldStyle(.roundedBorder)
+            }
+
+            if let errorMessage {
+                Text(errorMessage)
+                    .font(.system(size: 11.5))
+                    .foregroundStyle(.red)
+            }
+
+            HStack {
+                Spacer()
+                Button("取消".localized) {
+                    errorMessage = nil
+                    showAddSubscriptionSheet = false
+                }
+                Button {
+                    Task { await submitSubscription() }
+                } label: {
+                    if isSubmittingSubscription {
+                        ProgressView().controlSize(.small)
+                    } else {
+                        Text("订阅并同步".localized)
+                    }
+                }
+                .keyboardShortcut(.defaultAction)
+                .buttonStyle(.borderedProminent)
+                .tint(themeManager.accentColor)
+                .disabled(isSubmittingSubscription || subscriptionURL.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
+            }
+        }
+        .padding(20)
+        .frame(width: 500)
+        .background { SheetVisualEffectBackground().ignoresSafeArea() }
+    }
+
     // MARK: - Actions
 
     private func importJSScriptFile() {
@@ -429,6 +704,21 @@ struct AudioSourceSettingsView: View {
     }
 
     private func submitCustomSource() {
+        if customSourceType == .customHTTP, AudioSourceManager.isScriptURL(customURL) {
+            let name = customName
+            let urlString = customURL
+            Task { @MainActor in
+                do {
+                    let added = try await sourceManager.addJSScript(fromRemote: urlString, name: name)
+                    errorMessage = nil
+                    statusMessage = "已导入音源「%@」，并置于最高优先级".localized(with: added.displayName)
+                    showAddCustomSheet = false
+                } catch {
+                    errorMessage = error.localizedDescription
+                }
+            }
+            return
+        }
         do {
             let added: UnblockSourceConfig
             switch customSourceType {
@@ -456,6 +746,45 @@ struct AudioSourceSettingsView: View {
             showAddCustomSheet = false
         } catch {
             errorMessage = error.localizedDescription
+        }
+    }
+
+    private func submitSubscription() async {
+        isSubmittingSubscription = true
+        defer { isSubmittingSubscription = false }
+        do {
+            let sub = try await sourceManager.addSubscription(name: subscriptionName, urlString: subscriptionURL)
+            errorMessage = nil
+            statusMessage = "已订阅「\(sub.name)」，同步了 \(sub.sourceCount) 个音源"
+            showAddSubscriptionSheet = false
+        } catch {
+            errorMessage = error.localizedDescription
+        }
+    }
+
+    private func refreshSingleSubscription(id: UUID, name: String) async {
+        refreshingSubscriptionId = id
+        defer { refreshingSubscriptionId = nil }
+        do {
+            let count = try await sourceManager.refreshSubscription(id: id)
+            errorMessage = nil
+            statusMessage = "已刷新「\(name)」，同步了 \(count) 个音源"
+        } catch {
+            statusMessage = nil
+            errorMessage = error.localizedDescription
+        }
+    }
+
+    private func refreshAllSubscriptions() async {
+        isRefreshingAllSubscriptions = true
+        defer { isRefreshingAllSubscriptions = false }
+        let res = await sourceManager.refreshAllSubscriptions()
+        if res.failed == 0 {
+            errorMessage = nil
+            statusMessage = "已成功刷新全部 \(res.succeeded) 个订阅"
+        } else {
+            statusMessage = nil
+            errorMessage = "刷新完成：\(res.succeeded) 个成功，\(res.failed) 个失败"
         }
     }
 

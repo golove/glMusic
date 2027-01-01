@@ -30,6 +30,34 @@ struct LinuxAPIEncryptedParams {
 /// 提供 AES-CBC、AES-ECB 加密/解密和 MD5 哈希等底层加密原语
 enum CryptoEngine {
 
+    private static let hexDigits: [UInt8] = Array("0123456789abcdef".utf8)
+
+    private static func hexString<S: Sequence>(from bytes: S) -> String where S.Element == UInt8 {
+        var chars: [UInt8] = []
+        for byte in bytes {
+            chars.append(hexDigits[Int(byte >> 4)])
+            chars.append(hexDigits[Int(byte & 0x0F)])
+        }
+        return String(decoding: chars, as: UTF8.self)
+    }
+
+    private static let cachedDefaultRSAKey: (modulus: BigUInt, exponent: BigUInt)? = {
+        try? parseRSAPublicKeyPEM(NCMConstants.publicKeyPEM)
+    }()
+
+    private static func parseRSAPublicKeyPEM(_ publicKeyPEM: String) throws -> (modulus: BigUInt, exponent: BigUInt) {
+        let pemContent = publicKeyPEM
+            .replacingOccurrences(of: "-----BEGIN PUBLIC KEY-----", with: "")
+            .replacingOccurrences(of: "-----END PUBLIC KEY-----", with: "")
+            .replacingOccurrences(of: "\n", with: "")
+            .replacingOccurrences(of: "\r", with: "")
+            .trimmingCharacters(in: .whitespaces)
+        guard let derData = Data(base64Encoded: pemContent) else {
+            throw CryptoError.encryptionFailed(detail: "RSA 公钥 base64 解码失败")
+        }
+        return try parseRSAPublicKeyDER(derData)
+    }
+
     // MARK: - 加密错误类型
 
     /// 加密操作错误
@@ -88,7 +116,7 @@ enum CryptoEngine {
 
         // 6. RSA 加密反转的密钥，输出为 hex 编码字符串
         let rsaEncrypted = try rsaEncrypt(data: Data(reversedSecretKey.utf8), publicKeyPEM: NCMConstants.publicKeyPEM)
-        let encSecKey = rsaEncrypted.map { String(format: "%02x", $0) }.joined()
+        let encSecKey = hexString(from: rsaEncrypted)
 
         return WeAPIEncryptedParams(params: params, encSecKey: encSecKey)
     }
@@ -341,7 +369,7 @@ enum CryptoEngine {
         }
 
         // 将字节数组转换为小写十六进制字符串
-        return digest.map { String(format: "%02x", $0) }.joined()
+        return hexString(from: digest)
     }
 
     // MARK: - RSA 加密
@@ -354,21 +382,13 @@ enum CryptoEngine {
     /// - Returns: RSA 加密后的数据（128 字节，对应 1024 位密钥）
     /// - Throws: `CryptoError.encryptionFailed` 如果公钥解析或加密操作失败
     static func rsaEncrypt(data: Data, publicKeyPEM: String) throws -> Data {
-        // 1. 解析 PEM 公钥：去除头尾标记和换行符，提取 base64 编码的 DER 数据
-        let pemContent = publicKeyPEM
-            .replacingOccurrences(of: "-----BEGIN PUBLIC KEY-----", with: "")
-            .replacingOccurrences(of: "-----END PUBLIC KEY-----", with: "")
-            .replacingOccurrences(of: "\n", with: "")
-            .replacingOccurrences(of: "\r", with: "")
-            .trimmingCharacters(in: .whitespaces)
-
-        // 2. Base64 解码得到 DER 格式的公钥数据
-        guard let derData = Data(base64Encoded: pemContent) else {
-            throw CryptoError.encryptionFailed(detail: "RSA 公钥 base64 解码失败")
+        // 1. 优先复用默认网易云公钥的已解析结果，避免每次 WeAPI 请求重复 Base64 与 DER 解析
+        let (modulus, exponent): (BigUInt, BigUInt)
+        if publicKeyPEM == NCMConstants.publicKeyPEM, let cached = cachedDefaultRSAKey {
+            (modulus, exponent) = cached
+        } else {
+            (modulus, exponent) = try parseRSAPublicKeyPEM(publicKeyPEM)
         }
-
-        // 3. 从 DER 数据中解析 RSA 公钥的 modulus(n) 和 exponent(e)
-        let (modulus, exponent) = try parseRSAPublicKeyDER(derData)
 
         // 4. 对输入数据进行左侧零填充，使其长度等于模数字节长度（128 字节）
         let modulusLength = (modulus.bitWidth + 7) / 8

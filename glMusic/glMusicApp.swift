@@ -16,7 +16,7 @@ struct GlMusicApp: App {
     @AppStorage(SidebarVisibilityPreference.storageKey) private var isSidebarCollapsed = false
 
     init() {
-        guard !AppPaths.isPreview else { return }
+        guard !AppPaths.isPreview, !AppPaths.isRunningTests else { return }
         setupURLCache()
         // 启动即初始化音源管理器，把换源配置同步给 NetworkManager
         // （否则没打开过音源设置页时换源一直是关闭状态）
@@ -40,29 +40,33 @@ struct GlMusicApp: App {
         // 单窗口场景：状态栏按钮可用 openWindow(id:) 唤醒主界面，
         // 窗口被最小化时系统会负责还原（AppKit deminiaturize 在 App 非前台时常被吞）
         Window("glMusic", id: "main") {
-            ContentView()
-                .environment(playerManager)
-                .environment(themeManager)
-                .environment(languageManager)
-                .environment(downloadManager)
-                .environment(\.locale, languageManager.currentLocale)
-                .tint(themeManager.accentColor)
-                .environment(\.defaultMinListRowHeight, 36)
-                .task {
-                    await ensureBasicCookie()
-                }
-                .onAppear {
-                    guard ProcessInfo.processInfo.environment["XCODE_RUNNING_FOR_PREVIEWS"] != "1" else { return }
-                    DesktopLyricsManager.shared.setup(
-                        playerManager: playerManager,
-                        themeManager: themeManager
-                    )
-                    MenuBarIconManager.shared.setup(
-                        playerManager: playerManager,
-                        themeManager: themeManager,
-                        languageManager: languageManager
-                    )
-                }
+            if AppPaths.isRunningTests {
+                Color.clear.frame(width: 1, height: 1)
+            } else {
+                ContentView()
+                    .environment(playerManager)
+                    .environment(themeManager)
+                    .environment(languageManager)
+                    .environment(downloadManager)
+                    .environment(\.locale, languageManager.currentLocale)
+                    .tint(themeManager.accentColor)
+                    .environment(\.defaultMinListRowHeight, 36)
+                    .task {
+                        await ensureBasicCookie()
+                    }
+                    .onAppear {
+                        guard ProcessInfo.processInfo.environment["XCODE_RUNNING_FOR_PREVIEWS"] != "1" else { return }
+                        DesktopLyricsManager.shared.setup(
+                            playerManager: playerManager,
+                            themeManager: themeManager
+                        )
+                        MenuBarIconManager.shared.setup(
+                            playerManager: playerManager,
+                            themeManager: themeManager,
+                            languageManager: languageManager
+                        )
+                    }
+            }
         }
         .windowStyle(.hiddenTitleBar)
         .defaultSize(width: 1280, height: 800)

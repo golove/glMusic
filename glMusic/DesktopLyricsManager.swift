@@ -135,6 +135,8 @@ final class DesktopLyricsManager {
     @ObservationIgnored var outsideClickLocalMonitor: Any?
     @ObservationIgnored var lastClosedTimestamp: Date = .distantPast
     @ObservationIgnored private var isInitialized = false
+    @ObservationIgnored private weak var boundPlayerManager: PlayerManager?
+    @ObservationIgnored private weak var boundThemeManager: ThemeManager?
     @ObservationIgnored private var saveFrameDebounceTimer: Timer?
     @ObservationIgnored private nonisolated(unsafe) var moveObserverToken: NSObjectProtocol?
 
@@ -207,6 +209,8 @@ final class DesktopLyricsManager {
     }
 
     func setup(playerManager: PlayerManager, themeManager: ThemeManager) {
+        self.boundPlayerManager = playerManager
+        self.boundThemeManager = themeManager
         guard panel == nil else { return }
 
         let screenFrame = Self.mainScreenVisibleFrame
@@ -220,19 +224,19 @@ final class DesktopLyricsManager {
             }
         }
 
-        let rootView = DesktopLyricsView(manager: self)
-            .environment(playerManager)
-            .environment(themeManager)
-            .environment(LanguageManager.shared)
-
-        let newPanel = Self.makeFloatingPanel(
-            rect: NSRect(x: originX, y: originY, width: windowWidth, height: windowHeight),
+        let newPanel = DesktopLyricsPanel(
+            contentRect: NSRect(x: originX, y: originY, width: windowWidth, height: windowHeight),
             styleMask: [.borderless, .resizable, .nonactivatingPanel],
-            level: .floating,
-            hasShadow: false,
-            cornerRadius: 18,
-            rootView: rootView
+            backing: .buffered,
+            defer: false
         )
+        newPanel.level = .floating
+        newPanel.isOpaque = false
+        newPanel.backgroundColor = .clear
+        newPanel.hasShadow = false
+        newPanel.collectionBehavior = [.canJoinAllSpaces, .fullScreenAuxiliary]
+        newPanel.isMovableByWindowBackground = true
+        newPanel.allowsKeyWindow = false
         newPanel.minSize = NSSize(width: 450, height: 70)
         newPanel.maxSize = NSSize(width: 1400, height: 200)
 
@@ -246,7 +250,29 @@ final class DesktopLyricsManager {
 
         self.panel = newPanel
         updatePanelLockState()
-        if isShowing { newPanel.orderFront(nil) }
+        if isShowing {
+            attachContentViewIfNeeded(to: newPanel)
+            newPanel.orderFront(nil)
+        }
+    }
+
+    private func attachContentViewIfNeeded(to panel: NSPanel) {
+        guard panel.contentView == nil,
+              let playerManager = boundPlayerManager,
+              let themeManager = boundThemeManager else { return }
+        let rootView = DesktopLyricsView(manager: self)
+            .environment(playerManager)
+            .environment(themeManager)
+            .environment(LanguageManager.shared)
+        let hostingView = DesktopLyricsHostingView(rootView: rootView)
+        hostingView.frame = NSRect(origin: .zero, size: panel.frame.size)
+        hostingView.autoresizingMask = [.width, .height]
+        hostingView.sizingOptions = []
+        hostingView.wantsLayer = true
+        hostingView.layer?.cornerRadius = 18
+        hostingView.layer?.cornerCurve = .continuous
+        hostingView.layer?.masksToBounds = true
+        panel.contentView = hostingView
     }
 
     // MARK: - Actions
@@ -300,9 +326,12 @@ final class DesktopLyricsManager {
     private func updatePanelVisibility() {
         guard let panel else { return }
         if isShowing {
+            attachContentViewIfNeeded(to: panel)
             panel.orderFront(nil)
         } else {
             panel.orderOut(nil)
+            // 卸载隐藏面板的 contentView，触发 DesktopKaraokeNSView 断开 15Hz 回调并释放离屏位图
+            panel.contentView = nil
             closeSettings()
         }
     }

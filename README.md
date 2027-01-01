@@ -35,7 +35,7 @@
 
 ---
 
-## ![alt text](camera.macro.png) 程序截图
+## ![程序截图](camera.macro.png) 程序截图
 
 <table>
   <tr>
@@ -59,18 +59,6 @@
   </tr>
 </table>
 
-
-
-
-
-
-
-
-
-
-
-
-
 ---
 
 ## ✨ 核心特性
@@ -90,9 +78,9 @@
 ### 2. 🪟 独立桌面悬浮歌词系统 (Desktop Lyrics Window)
 - **原生独立悬浮面板 (`DesktopLyricsPanel`)**：
   - 采用系统级 `NSPanel` 创建无边框置顶悬浮窗，支持全屏游戏与多应用工作时常驻桌面；
-  - **防穿透与锁定模式**：支持一键锁定歌词窗口（`⇧ + ⌘ + L`），锁定后鼠标事件完全穿透至下层桌面，右上角智能显现胶囊解锁按钮；
-  - **无级尺寸拖拽与字号调节**：支持通过右下角拉手实时调整窗口尺寸，并提供 `A-` / `A+` 无级字号调节；
-  - **3 套背景风格自由切换**：深黑半透毛玻璃 (Dark Glass)、浅白高透毛玻璃 (Light Glass)、完全透明 (Transparent)；
+  - **防穿透与锁定模式**：支持一键锁定歌词窗口（`⇧ + ⌘ + L`），未锁定时控件常显，锁定后自动隐藏全部控件并使鼠标事件完全穿透至下层桌面，可通过应用内开关或 `⇧ + ⌘ + L` 解锁；
+  - **无级尺寸拖拽与字号调节**：支持通过设置面板原生滑块实时调整窗口宽度，并提供 `A-` / `A+` 无级字号调节；
+  - **2 套背景风格自由切换**：磨砂毛玻璃 (Frosted) 与完全透明 (Transparent)；
   - **智能双行排版与翻译对照**：第一行毫秒级逐字高亮，第二行自适应呈现双语翻译或下一句预告。
 
 ### 3. 🎛️ 状态栏常驻迷你控制器与真音频频谱律动动效 (MenuBar Mini Player & Audio-Reactive Rhythm)
@@ -138,7 +126,7 @@
   - **景深虚焦效果 (Depth Blur)**：采用原生对比度与透明度衰减，0 GPU 卷积滤镜损耗；
   - **双语翻译对照**：外语歌词中文对照自由开关；
   - **上下边缘渐隐**：顶部与底部 48~64pt 柔和羽化遮罩；
-  - **Apple Music 风格动态流光背景 (Ambient Fluid MeshGradient)**：基于封面自适应调色板生成 3x3 Metal GPU 着色器网格，以 15 FPS 极低负载驱动柔和流体漫游，仅在全屏歌词且播放时运算，暂停/最小化 0 额外开销，CPU 增幅 < 0.1%。
+  - **封面预模糊氛围背景**：基于当前专辑封面生成预模糊静态缓存背景，切歌时平滑交叉淡入，兼顾沉浸视觉质感与极低能耗（全屏歌词页 CPU 占用约 10%）。
 
 ### 6. ⚡️ 能耗与架构级性能极致优化 (Energy Efficiency & Extreme Performance Architecture)
 - **⚡️ P0 级核心热点链路与并发治理**：
@@ -225,7 +213,11 @@
 | `⌘ + ←` | 上一首 |
 | `⌘ + ↑` | 增加音量 (+5%) |
 | `⌘ + ↓` | 降低音量 (-5%) |
-| `⌘ + L` | 打开 / 关闭全屏动态歌词页面 |
+| `⇧ + ⌘ + S` | 开启 / 关闭随机播放 |
+| `⇧ + ⌘ + R` | 切换循环模式 |
+| `⌥ + ⌘ + L` | 打开 / 关闭全屏动态歌词页面 |
+| `⌥ + ⌘ + U` | 打开 / 关闭播放队列 |
+| `⌘ + F` | 跳转搜索 |
 | `⇧ + ⌘ + D` | 打开 / 隐藏**桌面悬浮歌词** |
 | `⇧ + ⌘ + L` | **锁定 / 解锁**桌面歌词窗口 |
 | `⌘ + O` | **导入本地音频文件或文件夹** |
@@ -233,6 +225,8 @@
 | `⌘ + [` | 返回上一级页面 |
 | `ESC` | 退出全屏动态歌词视图 |
 | `Tab` | 切换界面焦点元素进行键盘导航 |
+
+> 提示：处于搜索框等文本输入状态时，`Space` 与 `⌘ + 方向键` 会自动让给输入框处理，避免误触播放控制。
 
 ---
 
@@ -257,6 +251,7 @@ glMusic/
 ├── AudioDeviceManager.swift          # CoreAudio 音频设备管理器：输出设备枚举与热切换
 ├── AudioSpectrumManager.swift (+Analysis) # 实时音频频谱引擎：MTAudioProcessingTap + vDSP FFT 三频段 (Bass/Mid/Treble) 声学律动
 ├── MenuBarIconManager.swift (+Popover) # 状态栏动效管理器：音符独立切片渲染、沉底大行程律动、全屏弹出层与平滑归位
+├── KeyboardShortcutGuard.swift       # 键盘快捷键输入保护：文本编辑态放行空格与方向键，防止误触播放控制
 ├── PerformanceMetricsManager.swift   # MetricKit 系统级度量管理器：启动首帧耗时、主线程 Hangs 与滚动 Hitch 监控
 ├── StructModel.swift                 # 侧边栏导航定义与通用数据模型
 │
@@ -269,9 +264,11 @@ glMusic/
     ├── Sidebar.swift                 # 原生侧边栏 (发现 + 资料库 + 自建歌单列表 + 主题/语言入口)
     ├── PlayerBar.swift               # 底部悬浮胶囊播放栏 (进度条/音质即时切换/平滑动效音量/设备切换/待播清单/红心)
     ├── MenuBarView.swift             # 系统状态栏常驻下拉迷你播放器组件
-    ├── LyricsView.swift (+LeftArtSection/ScrollArea) # 全屏动态歌词视图 (悬停唤醒顶栏/双语对照/流光背景/Equatable隔离)
+    ├── LyricsView.swift (+LeftArtSection/ScrollArea) # 全屏动态歌词视图 (悬停唤醒顶栏/双语对照/预模糊氛围背景/Equatable隔离)
     ├── LyricsStyleSettingsView.swift (+Popover) # 歌词显示样式弹窗 (对齐/字号/景深虚焦/边缘渐隐) & GPU 遮罩卡拉OK组件
-    ├── DesktopLyricsView.swift (+DisplayArea/SettingsWindowView) # 桌面悬浮歌词窗口视图 (深黑/浅白/透明样式、A-/A+字号调节、锁定解锁)
+    ├── DesktopLyricsView.swift (+DisplayArea/SettingsWindowView) # 桌面悬浮歌词窗口视图 (磨砂/透明样式、A-/A+字号调节、锁定穿透)
+    ├── LikedSongsView.swift          # 「我喜欢的音乐」视图 (未登录本地收藏 + 登录后同步网易云)
+    ├── HorizontalCarouselContainer.swift # 通用横向滚动轮播容器
     ├── CustomPlaylistDetailView.swift# 自建歌单详情页 (吸顶常驻头部联动、歌曲管理)
     ├── ImagePipelineManager.swift & SongCoverThumbnailView.swift # 端云协同缩略图降采样与二级缓存图片管线
     ├── PlaylistSquareView.swift      # 「歌单广场」视图 (全部分类标签筛选、高品质歌单瀑布流)
@@ -325,7 +322,7 @@ open glMusic.xcodeproj
 
 ### 2. 编译与运行
 - 在 Xcode 顶部选择目标设备为 **My Mac**；
-- Xcode 会通过 Swift Package Manager 自动解析并下载 `NeteaseCloudMusicAPI-Swift` 原生依赖包；
+- `NeteaseCloudMusicAPI-Swift` 已内置于仓库本地 `Packages/` 目录，Xcode 会直接解析本地 Swift Package，无需额外网络拉取；
 - 按下快捷键 `⌘ + R` 即可直接编译并启动应用；
 - 或者在终端使用命令行构建 Release 包：
 ```bash
@@ -334,14 +331,15 @@ xcodebuild -project glMusic.xcodeproj -scheme glMusic -destination 'platform=mac
 
 ---
 
-## 🛡️ 沙盒与存储机制说明
+## 🛡️ 数据存储与安全机制说明
 
-- **离线音乐与歌词存储**：  
-  所有下载与导入的离线音乐、歌词与封面安全保存在专属存储沙盒目录中：  
-  `~/Library/Containers/com.golove.glMusic/Data/Documents/Downloads/`
+- **离线音乐与本地数据存储**：  
+  所有下载与导入的离线音乐、歌词与封面保存在应用支持目录 `~/Library/Application Support/glMusic/Downloads/`；自建歌单、播放历史、本地「我喜欢的音乐」及音源配置同样保存在 `~/Library/Application Support/glMusic/`，避免启动时反复弹出系统文件夹授权提示。
+- **缓存目录**：  
+  接口与图片磁盘缓存保存在 `~/Library/Caches/` 下对应子目录，并带有自动 LRU 淘汰与容量上限。
 - **安全凭证存储**：  
   网易云账号 Cookie 与认证凭据安全存放在 macOS 系统的加密 Keychain 钥匙串中。
-- 支持通过 `NSWorkspace` 原生唤醒访达直接高亮定位目标音频文件，无需额外的外部文件读写授权弹窗。
+- 支持通过 `NSWorkspace` 原生唤醒访达直接高亮定位目标音频文件。
 
 ---
 
@@ -360,6 +358,12 @@ sudo xattr -dr com.apple.quarantine /Applications/glMusic.app
 ---
 
 ## 📝 更新日志 (Release Notes)
+
+### [v0.4.7] - 2026-12-26
+#### ⌨️ 快捷键输入保护、界面交互与持久化稳定性优化
+- **⌨️ 文本输入态快捷键保护 (`KeyboardShortcutGuard`)**：新增本地事件拦截，在搜索框等文本框输入时将 `Space` 与 `⌘ + 方向键` 让给输入框，防止误触播放/暂停或切歌；同步完善菜单栏快捷键（`⌥ + ⌘ + L` 歌词、`⌥ + ⌘ + U` 播放队列、`⌘ + F` 搜索、`⇧ + ⌘ + S/R` 随机与循环）。
+- **🖼️ 横向轮播与列表组件优化 (`HorizontalCarouselContainer`)**：抽离通用横向轮播容器，统一优化首页、浏览、广播、歌单详情、歌手详情、我喜欢的音乐、播放历史与下载列表的行组件交互及性能，清理冗余图标资源。
+- **💾 持久化与稳定性修复**：本地「我喜欢的音乐」优先持久化至 Application Support JSON 文件，避免 `cfprefsd` 异步刷盘丢失；Debug 模式同步落盘 Cookie，避免 rebuild 签名变化导致频繁重新登录；进一步优化歌词解析、缓存及播放器观察器性能。
 
 ### [v0.4.6] - 2026-12-24
 #### 🎵 歌词与桌面歌词、热门歌手、我喜欢的音乐、性能与音源大完善

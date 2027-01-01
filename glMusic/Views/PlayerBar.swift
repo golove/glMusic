@@ -99,8 +99,12 @@ struct PlayerBar: View {
                 .frame(maxWidth: .infinity, alignment: .leading)
                 .frame(height: 33)
 
-            PlaybackProgressView(interactiveHeight: 7, showTimeLabels: false)
-                .frame(height: 7)
+            if player.isShowingLyrics {
+                Color.clear.frame(height: 7)
+            } else {
+                PlaybackProgressView(interactiveHeight: 7, showTimeLabels: false)
+                    .frame(height: 7)
+            }
         }
         .frame(height: 42)
     }

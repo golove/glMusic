@@ -58,11 +58,18 @@ extension PlayerManager {
             songId: song.id,
             title: song.name,
             artist: song.displayArtist,
+            durationMs: song.durationMs,
             quality: soundQuality.rawValue
         )
-        async let lyricsTask = LyricsService.shared.fetchLyrics(for: song.id)
+        let lyricContext = LyricTrackContext(
+            songId: song.id,
+            title: song.name,
+            artist: song.displayArtist,
+            durationMs: song.durationMs
+        )
+        async let lyricsTask = LyricsService.shared.fetchLyrics(for: lyricContext)
 
-        let (source, fetchedLyrics) = await (sourceTask, lyricsTask)
+        let (source, fetchedPayload) = await (sourceTask, lyricsTask)
         let targetItem = source.map { Self.makePlayerItem(url: $0.url) }
 
         // 预加载阶段提前挂载频谱探针（不抢占当前活跃源），彻底消除切歌时的轨道加载延迟
@@ -84,7 +91,8 @@ extension PlayerManager {
            self.currentSong?.id != song.id {
             self.preloadedSongId = song.id
             self.preloadedItem = item
-            self.preloadedLyrics = fetchedLyrics
+            self.preloadedLyrics = fetchedPayload.lines
+            self.preloadedLyricSource = fetchedPayload.source
             self.preloadedAudioSpec = source?.spec
             AppLogger.playback.debug("下一首音频与歌词预加载就绪: songId=\(song.id) title=\(song.name, privacy: .private)")
         }
@@ -101,6 +109,7 @@ extension PlayerManager {
         preloadedSongId = nil
         preloadedItem = nil
         preloadedLyrics = nil
+        preloadedLyricSource = .none
         preloadedAudioSpec = nil
         nextShuffledIndex = nil
     }

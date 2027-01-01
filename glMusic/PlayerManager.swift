@@ -27,7 +27,7 @@ final class PlayerManager {
             MenuBarIconManager.shared.updatePlaybackState(isPlaying: isPlaying)
         }
     }
-    var currentTime: TimeInterval = 0
+    @ObservationIgnored var currentTime: TimeInterval = 0
     /// 独立 1Hz 秒级更新状态：专供时间文本绑定
     var currentSecond: Int = 0
     /// 独立 4Hz 进度条平滑状态：专供进度滑块绑定
@@ -72,7 +72,14 @@ final class PlayerManager {
         didSet { if oldValue != isPersonalFMViewVisible { updateTimeObserverFrequencyIfNeeded() } }
     }
     var isMainWindowVisible: Bool = true {
-        didSet { if oldValue != isMainWindowVisible { updateTimeObserverFrequencyIfNeeded() } }
+        didSet {
+            if oldValue != isMainWindowVisible {
+                updateTimeObserverFrequencyIfNeeded()
+                if isMainWindowVisible {
+                    flushObservedPlaybackState()
+                }
+            }
+        }
     }
     var isShowingQueue: Bool = false
 
@@ -80,6 +87,8 @@ final class PlayerManager {
 
     var lyrics: [LyricLine] = []
     var currentLyricIndex: Int = 0
+    var currentLyricSource: LyricSourceKind = .none
+    var lyricTimeOffset: TimeInterval = 0
     var isLoadingLyrics: Bool = false
     var likedSongIds: Set<Int> = []
     /// 未登录时点红心的歌曲先存本地，登录后同步到网易云
@@ -105,6 +114,9 @@ final class PlayerManager {
     @ObservationIgnored var crossfadeTask: Task<Void, Never>?
     @ObservationIgnored var crossfadingTargetSong: APISong?
     @ObservationIgnored var crossfadingTargetItem: AVPlayerItem?
+    @ObservationIgnored var crossfadingTargetSpec: AudioQualitySpec?
+    @ObservationIgnored var crossfadingTargetLyrics: [LyricLine]?
+    @ObservationIgnored var crossfadingTargetLyricSource: LyricSourceKind = .none
 
     @ObservationIgnored var isFetchingFMSongs: Bool = false
     @ObservationIgnored var lastFmFetchTime: Date = .distantPast
@@ -114,6 +126,7 @@ final class PlayerManager {
     @ObservationIgnored var endObserverToken: NSObjectProtocol?
     @ObservationIgnored var itemStatusObserver: NSKeyValueObservation?
     @ObservationIgnored var currentPlaybackTask: Task<Void, Never>?
+    @ObservationIgnored var tapAttachTask: Task<Void, Never>?
     @ObservationIgnored var volumeFadeTask: Task<Void, Never>?
     @ObservationIgnored var qualityReloadTask: Task<Void, Never>?
     @ObservationIgnored var nextStepTask: Task<Void, Never>?
@@ -122,15 +135,110 @@ final class PlayerManager {
     @ObservationIgnored var pendingSeekId: UUID?
     @ObservationIgnored var currentSessionId = UUID()
 
+    @ObservationIgnored var latestPlaybackTime: TimeInterval = 0
+    @ObservationIgnored private var karaokeTickHandlers: [UUID: @MainActor (TimeInterval) -> Void] = [:]
     @ObservationIgnored var preloadedSongId: Int?
     @ObservationIgnored var preloadedItem: AVPlayerItem?
     @ObservationIgnored var preloadedLyrics: [LyricLine]?
+    @ObservationIgnored var preloadedLyricSource: LyricSourceKind = .none
     @ObservationIgnored var preloadedAudioSpec: AudioQualitySpec?
     @ObservationIgnored var nextShuffledIndex: Int?
     @ObservationIgnored var preloadingTask: Task<Void, Never>?
     @ObservationIgnored var preloadRequestId = UUID()
     @ObservationIgnored var failureConsecutiveCount: Int = 0
     @ObservationIgnored var currentTimeObserverTimescale: Int32 = 4
+
+    // MARK: - Non-Observed Karaoke Tick Channel (零 SwiftUI @Observable 通知)
+
+    func addKaraokeTickHandler(_ handler: @escaping @MainActor (TimeInterval) -> Void) -> UUID {
+        let token = UUID()
+        karaokeTickHandlers[token] = handler
+        return token
+    }
+
+    func removeKaraokeTickHandler(_ token: UUID) {
+        karaokeTickHandlers.removeValue(forKey: token)
+    }
+
+    func notifyKaraokeTick(at rawSeconds: TimeInterval) {
+        guard !karaokeTickHandlers.isEmpty else { return }
+        let effective = max(0, rawSeconds + lyricTimeOffset)
+        for handler in karaokeTickHandlers.values {
+            handler(effective)
+        }
+    }
+
+    // MARK: - Live Lyric Timing & Offset Controls
+
+    /// 供需要实时播放进度的调用方读取（叠加当前曲目的歌词偏移）
+    func liveLyricTime() -> TimeInterval {
+        let base: TimeInterval
+        if isPlaying && pendingSeekId == nil && !Self.isPreview {
+            let secs = player.currentTime().seconds
+            base = (secs.isFinite && secs >= 0) ? secs : latestPlaybackTime
+        } else {
+            base = latestPlaybackTime
+        }
+        return max(0, base + lyricTimeOffset)
+    }
+
+    func loadLyricOffset(for songId: Int) {
+        let key = "lyric_offset_\(songId)"
+        let stored = userDefaults.double(forKey: key)
+        lyricTimeOffset = max(-10.0, min(10.0, stored))
+    }
+
+    func adjustLyricOffset(by delta: TimeInterval) {
+        guard let songId = currentSong?.id else { return }
+        let clamped = max(-10.0, min(10.0, ((lyricTimeOffset + delta) * 10.0).rounded() / 10.0))
+        lyricTimeOffset = clamped
+        let key = "lyric_offset_\(songId)"
+        if abs(clamped) < 0.01 {
+            userDefaults.removeObject(forKey: key)
+        } else {
+            userDefaults.set(clamped, forKey: key)
+        }
+        synchronizeLyricPosition(at: latestPlaybackTime)
+        notifyKaraokeTick(at: latestPlaybackTime)
+    }
+
+    func resetLyricOffset() {
+        guard let songId = currentSong?.id else { return }
+        lyricTimeOffset = 0
+        userDefaults.removeObject(forKey: "lyric_offset_\(songId)")
+        synchronizeLyricPosition(at: latestPlaybackTime)
+        notifyKaraokeTick(at: latestPlaybackTime)
+    }
+
+    func rematchCurrentLyrics() async {
+        guard let song = currentSong else { return }
+        let sessionId = currentSessionId
+        isLoadingLyrics = true
+        let context = LyricTrackContext(
+            songId: song.id,
+            title: song.name,
+            artist: song.displayArtist,
+            durationMs: song.durationMs
+        )
+        let payload = await LyricsService.shared.fetchLyrics(for: context, forceRefresh: true)
+        guard currentSessionId == sessionId, currentSong?.id == song.id else { return }
+        lyrics = payload.lines
+        currentLyricSource = payload.source
+        synchronizeLyricPosition(at: currentTime)
+        isLoadingLyrics = false
+
+        if payload.source.isWordSynced,
+           let yrc = payload.yrc,
+           !yrc.isEmpty,
+           DownloadManager.shared.isDownloaded(song.id) {
+            DownloadManager.shared.saveUpgradedWordLyrics(
+                songId: song.id,
+                yrc: yrc,
+                translation: payload.translation,
+                romanization: payload.romanization
+            )
+        }
+    }
 
     // MARK: - Computed & Helpers
 
@@ -158,10 +266,12 @@ final class PlayerManager {
     }
 
     func resetPlaybackPosition(seekToZero: Bool = false) {
+        latestPlaybackTime = 0
         currentTime = 0
         currentSecond = 0
         sliderProgress = 0
         currentLyricIndex = 0
+        notifyKaraokeTick(at: 0)
         if seekToZero {
             player.seek(to: .zero, toleranceBefore: .zero, toleranceAfter: .zero)
         }
@@ -232,6 +342,7 @@ final class PlayerManager {
         if let endObserverToken { NotificationCenter.default.removeObserver(endObserverToken) }
         itemStatusObserver?.invalidate()
         currentPlaybackTask?.cancel()
+        tapAttachTask?.cancel()
         preloadingTask?.cancel()
         crossfadeTask?.cancel()
         volumeFadeTask?.cancel()

@@ -11,7 +11,7 @@ import os
 
 /// macOS 原生钥匙串安全存取工具 (用于加密安全隔离网易云登录凭据 Cookie，杜绝明文泄露)
 enum KeychainHelper {
-    private static let service = "com.golove.glMusic"
+    private nonisolated static let service = "com.golove.glMusic"
     private static let cookieAccount = "netease_cookie"
     #if DEBUG
     // Debug 每次 rebuild 签名哈希变化且 cfprefsd 异步刷盘容易丢，直接落盘到 Application Support
@@ -93,5 +93,54 @@ enum KeychainHelper {
         #if DEBUG
         try? FileManager.default.removeItem(at: debugCookieFileURL)
         #endif
+    }
+
+    // MARK: - Generic Account Secrets (Private Library Credentials)
+
+    @discardableResult
+    nonisolated static func saveSecret(_ secret: String, account: String) -> Bool {
+        guard let data = secret.data(using: .utf8) else { return false }
+        let searchQuery: [String: Any] = [
+            kSecClass as String: kSecClassGenericPassword,
+            kSecAttrService as String: service,
+            kSecAttrAccount as String: account
+        ]
+        let attributesToUpdate: [String: Any] = [
+            kSecValueData as String: data,
+            kSecAttrAccessible as String: kSecAttrAccessibleAfterFirstUnlock
+        ]
+        let updateStatus = SecItemUpdate(searchQuery as CFDictionary, attributesToUpdate as CFDictionary)
+        if updateStatus == errSecSuccess { return true }
+        if updateStatus != errSecItemNotFound { return false }
+
+        var addQuery = searchQuery
+        addQuery[kSecValueData as String] = data
+        addQuery[kSecAttrAccessible as String] = kSecAttrAccessibleAfterFirstUnlock
+        return SecItemAdd(addQuery as CFDictionary, nil) == errSecSuccess
+    }
+
+    nonisolated static func loadSecret(account: String) -> String? {
+        let query: [String: Any] = [
+            kSecClass as String: kSecClassGenericPassword,
+            kSecAttrService as String: service,
+            kSecAttrAccount as String: account,
+            kSecReturnData as String: true,
+            kSecMatchLimit as String: kSecMatchLimitOne
+        ]
+        var item: CFTypeRef?
+        let status = SecItemCopyMatching(query as CFDictionary, &item)
+        guard status == errSecSuccess, let data = item as? Data else {
+            return nil
+        }
+        return String(data: data, encoding: .utf8)
+    }
+
+    nonisolated static func deleteSecret(account: String) {
+        let query: [String: Any] = [
+            kSecClass as String: kSecClassGenericPassword,
+            kSecAttrService as String: service,
+            kSecAttrAccount as String: account
+        ]
+        SecItemDelete(query as CFDictionary)
     }
 }

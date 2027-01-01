@@ -203,7 +203,7 @@ struct SearchView: View {
                         }
                     }
                     .padding(.horizontal, 24)
-                    .padding(.bottom, 40)
+                    .padding(.bottom, 96)
                 }
             } else if results.isEmpty && !isSearching {
                 ContentStateView(
@@ -211,6 +211,7 @@ struct SearchView: View {
                     title: "没有找到结果".localized,
                     minHeight: 240
                 )
+                .frame(maxWidth: .infinity, maxHeight: .infinity)
             } else {
                 // Search results
                 ScrollView {
@@ -222,8 +223,6 @@ struct SearchView: View {
                     .padding(.bottom, 80)
                 }
             }
-
-            Spacer()
         }
         .task { await loadHotSearches() }
     }

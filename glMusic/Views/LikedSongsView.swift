@@ -21,10 +21,11 @@ struct LikedSongsView: View {
     }
 
     var body: some View {
+        let resolvedSongs = songs
         ScrollView {
             LazyVStack(spacing: 0) {
-                ForEach(songs.indexed()) { item in
-                    UnifiedSongRow(song: item.element, index: item.index + 1, allSongs: songs)
+                ForEach(resolvedSongs.indexed()) { item in
+                    UnifiedSongRow(song: item.element, index: item.index + 1, allSongs: resolvedSongs)
                 }
             }
             .measureTableWidth($tableWidth)
@@ -35,8 +36,8 @@ struct LikedSongsView: View {
                 VStack(alignment: .leading) {
                     Text("我喜欢的音乐".localized)
                         .font(.largeTitle.bold())
-                    if !songs.isEmpty {
-                        Text(subtitle)
+                    if !resolvedSongs.isEmpty {
+                        Text(subtitle(for: resolvedSongs))
                             .font(.subheadline)
                             .foregroundStyle(.secondary)
                     }
@@ -48,14 +49,14 @@ struct LikedSongsView: View {
                 if isLoading {
                     ProgressView("加载中...".localized)
                         .frame(maxWidth: .infinity, minHeight: 80)
-                } else if songs.isEmpty {
+                } else if resolvedSongs.isEmpty {
                     Text("点了红心的歌曲会出现在这里，没登录也会先存在本地".localized)
                         .font(.subheadline)
                         .foregroundStyle(.secondary)
                         .padding(.horizontal, 24)
                         .padding(.bottom, 16)
                 } else {
-                    PlaybackActionBar(songs: songs)
+                    PlaybackActionBar(songs: resolvedSongs)
                         .padding(.horizontal, 24)
                         .padding(.bottom, 12)
                     SongTableHeader()
@@ -67,8 +68,8 @@ struct LikedSongsView: View {
         .task { await loadLikedSongs() }
     }
 
-    private var subtitle: String {
-        var text = String(format: "%d 首歌曲".localized, songs.count)
+    private func subtitle(for resolvedSongs: [APISong]) -> String {
+        var text = String(format: "%d 首歌曲".localized, resolvedSongs.count)
         if !isLoggedIn && !player.localLikedSongs.isEmpty {
             text += " · " + "登录后自动同步到网易云".localized
         }

@@ -17,8 +17,8 @@ struct DownloadedSong: Codable, Identifiable, Hashable, Sendable {
     let coverUrl: String?
     let durationMs: Int
     let fileName: String
-    let localCoverName: String?
-    let localLyricName: String?
+    var localCoverName: String?
+    var localLyricName: String?
     var fileSize: Int64
     let downloadedAt: Date
     var isLocalImport: Bool? = false

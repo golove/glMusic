@@ -14,6 +14,10 @@ struct HomeView: View {
     @Environment(ThemeManager.self) var themeManager
     @FocusState var focusedId: String?
     @State var banners: [APIBanner] = HomeDataCache.store.cached?.banners ?? []
+    @State var featuredAlbums: [APIAlbumDetail] = HomeDataCache.store.cached?.featuredAlbums ?? []
+    @State var featuredAlbumIndex: Int = AlbumGalleryLayoutMath.initialCenterIndex(
+        count: HomeDataCache.store.cached?.featuredAlbums.count ?? 0
+    )
     @State var playlists: [APIPlaylist] = HomeDataCache.store.cached?.playlists ?? []
     @State var newSongs: [APISong] = HomeDataCache.store.cached?.newSongs ?? []
     @State var artists: [APIArtistDetail] = HomeDataCache.store.cached?.artists ?? []
@@ -82,6 +86,29 @@ struct HomeView: View {
                                 }
                             }
                             .id("section_banners")
+                        }
+
+                        // MARK: - 精选专辑 (3D 透视画廊卡片)
+                        if !featuredAlbums.isEmpty {
+                            VStack(alignment: .leading, spacing: 14) {
+                                sectionHeader("精选专辑".localized) {
+                                    BrowseDataCache.sessionTab = .albums
+                                    selection = "chart"
+                                }
+                                AlbumGalleryCarouselView(
+                                    albums: featuredAlbums,
+                                    isFocused: focusedId == "featuredAlbum",
+                                    selectedIndex: $featuredAlbumIndex,
+                                    onSelect: { album in
+                                        focusedId = "featuredAlbum"
+                                        selection = "album_\(album.id)"
+                                    },
+                                    onPlay: { album in
+                                        await playAlbum(album)
+                                    }
+                                )
+                            }
+                            .id("section_featuredAlbums")
                         }
 
                         // MARK: - 推荐歌单
@@ -224,6 +251,8 @@ struct HomeView: View {
                 withAnimation(.easeInOut(duration: 0.28)) {
                     if newId.hasPrefix("banner_") {
                         verticalProxy.scrollTo("section_banners", anchor: .top)
+                    } else if newId == "featuredAlbum" {
+                        verticalProxy.scrollTo("section_featuredAlbums", anchor: .center)
                     } else if newId.hasPrefix("playlist_") {
                         verticalProxy.scrollTo("section_playlists", anchor: .center)
                     } else if newId.hasPrefix("song_") {
@@ -280,7 +309,7 @@ struct HomeView: View {
         }
     }
 
-    private func playAlbum(_ album: APIAlbumDetail) async {
+    func playAlbum(_ album: APIAlbumDetail) async {
         do {
             let detail = try await NetworkManager.shared.albumDetail(id: album.id)
             if let songs = detail.songs, !songs.isEmpty {
@@ -295,6 +324,8 @@ struct HomeView: View {
         if let cached = HomeDataCache.store.cached, HomeDataCache.store.isFresh {
             if banners.isEmpty {
                 banners = cached.banners
+                featuredAlbums = cached.featuredAlbums
+                featuredAlbumIndex = AlbumGalleryLayoutMath.initialCenterIndex(count: cached.featuredAlbums.count)
                 playlists = cached.playlists
                 newSongs = cached.newSongs
                 artists = cached.artists
@@ -308,20 +339,24 @@ struct HomeView: View {
         errorMsg = nil
         do {
             async let bannersTask = NetworkManager.shared.banner()
+            async let newestAlbumsTask: [APIAlbumDetail] = (try? await NetworkManager.shared.newestAlbums()) ?? []
             async let playlistsTask = NetworkManager.shared.personalizedPlaylists(limit: 10)
             async let newSongsTask = NetworkManager.shared.personalizedNewSongs()
             async let artistsTask = NetworkManager.shared.topArtists(limit: 20)
             async let albumsTask = NetworkManager.shared.newAlbums(limit: 20)
-            let (fetchedBanners, fetchedPL, fetchedNS, fetchedArtists, fetchedAlbums) =
-                try await (bannersTask, playlistsTask, newSongsTask, artistsTask, albumsTask)
+            let (fetchedBanners, fetchedNewest, fetchedPL, fetchedNS, fetchedArtists, fetchedAlbums) =
+                try await (bannersTask, newestAlbumsTask, playlistsTask, newSongsTask, artistsTask, albumsTask)
             let songs = fetchedNS.compactMap(\.asAPISong)
+            let resolvedFeatured = fetchedNewest.isEmpty ? fetchedAlbums : fetchedNewest
             banners = fetchedBanners
+            featuredAlbums = resolvedFeatured
+            featuredAlbumIndex = AlbumGalleryLayoutMath.initialCenterIndex(count: resolvedFeatured.count)
             playlists = fetchedPL
             newSongs = songs
             artists = fetchedArtists
             albums = fetchedAlbums
             HomeDataCache.store.save(.init(
-                banners: fetchedBanners, playlists: fetchedPL, newSongs: songs,
+                banners: fetchedBanners, featuredAlbums: resolvedFeatured, playlists: fetchedPL, newSongs: songs,
                 artists: fetchedArtists, albums: fetchedAlbums
             ))
         } catch {

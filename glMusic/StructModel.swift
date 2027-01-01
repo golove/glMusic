@@ -26,9 +26,10 @@ enum SideBar {
         .init(id: "radio",          name: "广播",     systemImage: "dot.radiowaves.left.and.right",  children: nil),
         .init(id: "search",         name: "搜索",     systemImage: "magnifyingglass",                children: nil),
         .init(id: "library", name: "资料库", systemImage: nil, children: [
-            .init(id: "history",    name: "播放历史", systemImage: "clock.arrow.circlepath", children: nil),
-            .init(id: "liked",      name: "我喜欢的音乐", systemImage: "heart.fill",           children: nil),
-            .init(id: "downloaded", name: "本地与下载", systemImage: "arrow.down.circle.fill", children: nil),
+            .init(id: "history",        name: "播放历史",   systemImage: "clock.arrow.circlepath",  children: nil),
+            .init(id: "liked",          name: "我喜欢的音乐", systemImage: "heart.fill",              children: nil),
+            .init(id: "downloaded",     name: "本地与下载",  systemImage: "arrow.down.circle.fill",  children: nil),
+            .init(id: "privateLibrary", name: "私有曲库",   systemImage: "server.rack",             children: nil),
         ]),
     ]
 }

@@ -10,6 +10,15 @@ import SwiftUI
 import AppKit
 import os
 
+// MARK: - Local Lyric Files
+
+nonisolated struct LocalLyricFiles: Sendable, Equatable {
+    let yrcURL: URL?
+    let lrcURL: URL?
+    let translationURL: URL?
+    let romanizationURL: URL?
+}
+
 // MARK: - Download Manager
 
 @MainActor
@@ -52,11 +61,13 @@ final class DownloadManager: NSObject, @unchecked Sendable {
 
     /// 非观察态并发本地封面路径表：供 SongCoverThumbnailView.body 零 I/O、零 @Observable 订阅查询
     @ObservationIgnored nonisolated let localCoverIndex = OSAllocatedUnfairLock<[Int: URL]>(initialState: [:])
+    /// 非观察态并发本地歌词路径表：供 LyricsService 后台直接查询，消除 @MainActor 切换
+    @ObservationIgnored nonisolated let localLyricIndex = OSAllocatedUnfairLock<[Int: LocalLyricFiles]>(initialState: [:])
     @ObservationIgnored nonisolated let delegateProgressThrottle = OSAllocatedUnfairLock<[Int: (time: CFTimeInterval, progress: Double)]>(
         initialState: [:]
     )
 
-    @ObservationIgnored let downloadsDirectory: URL
+    @ObservationIgnored nonisolated let downloadsDirectory: URL
 
     private var metadataFileURL: URL {
         downloadsDirectory.appendingPathComponent("downloads_metadata.json")
@@ -71,16 +82,6 @@ final class DownloadManager: NSObject, @unchecked Sendable {
         let dir = AppPaths.appSupportFile("Downloads")
         if !FileManager.default.fileExists(atPath: dir.path) {
             try? FileManager.default.createDirectory(at: dir, withIntermediateDirectories: true, attributes: nil)
-        }
-        // 旧版在文稿/Downloads 的文件一次性搬过来
-        let legacyDir = AppPaths.baseDirectory(for: .documentDirectory).appendingPathComponent("Downloads", isDirectory: true)
-        if let legacyFiles = try? FileManager.default.contentsOfDirectory(at: legacyDir, includingPropertiesForKeys: nil) {
-            for file in legacyFiles {
-                let dest = dir.appendingPathComponent(file.lastPathComponent)
-                if !FileManager.default.fileExists(atPath: dest.path) {
-                    try? FileManager.default.moveItem(at: file, to: dest)
-                }
-            }
         }
         self.downloadsDirectory = dir
 
@@ -141,6 +142,8 @@ final class DownloadManager: NSObject, @unchecked Sendable {
         adjustStats(adding: song)
         let coverURL = song.localCoverName.map { downloadsDirectory.appendingPathComponent($0) }
         localCoverIndex.withLock { $0[song.id] = coverURL }
+        let lyricFiles = makeLocalLyricFiles(for: song)
+        localLyricIndex.withLock { $0[song.id] = lyricFiles }
     }
 
     func upsertDownloadedSongs(_ songs: [DownloadedSong]) {
@@ -154,6 +157,7 @@ final class DownloadManager: NSObject, @unchecked Sendable {
                     downloadedSongsById.removeValue(forKey: existing.id)
                     downloadedSongIds.remove(existing.id)
                     _ = localCoverIndex.withLock { $0.removeValue(forKey: existing.id) }
+                    _ = localLyricIndex.withLock { $0.removeValue(forKey: existing.id) }
                     return true
                 }
                 return false
@@ -161,16 +165,23 @@ final class DownloadManager: NSObject, @unchecked Sendable {
         }
         downloadedSongs.insert(contentsOf: songs.reversed(), at: 0)
         var coverUpdates: [(Int, URL?)] = []
+        var lyricUpdates: [(Int, LocalLyricFiles)] = []
         coverUpdates.reserveCapacity(songs.count)
+        lyricUpdates.reserveCapacity(songs.count)
         for song in songs {
             downloadedSongsById[song.id] = song
             downloadedSongIds.insert(song.id)
             adjustStats(adding: song)
             coverUpdates.append((song.id, song.localCoverName.map { downloadsDirectory.appendingPathComponent($0) }))
+            lyricUpdates.append((song.id, makeLocalLyricFiles(for: song)))
         }
         let updates = coverUpdates
         localCoverIndex.withLock { table in
             for (id, url) in updates { table[id] = url }
+        }
+        let lUpdates = lyricUpdates
+        localLyricIndex.withLock { table in
+            for (id, files) in lUpdates { table[id] = files }
         }
     }
 
@@ -181,6 +192,7 @@ final class DownloadManager: NSObject, @unchecked Sendable {
         downloadedSongs.removeAll { $0.id == songId }
         downloadedSongIds.remove(songId)
         _ = localCoverIndex.withLock { $0.removeValue(forKey: songId) }
+        _ = localLyricIndex.withLock { $0.removeValue(forKey: songId) }
     }
 
     func clearDownloadedSongs() {
@@ -191,6 +203,7 @@ final class DownloadManager: NSObject, @unchecked Sendable {
         remoteDownloadedCount = 0
         totalDiskBytes = 0
         localCoverIndex.withLock { $0.removeAll() }
+        localLyricIndex.withLock { $0.removeAll() }
     }
 
     func replaceAllDownloadedSongs(_ songs: [DownloadedSong]) {
@@ -198,6 +211,7 @@ final class DownloadManager: NSObject, @unchecked Sendable {
         var map: [Int: DownloadedSong] = Dictionary(minimumCapacity: songs.count)
         var ids = Set<Int>(minimumCapacity: songs.count)
         var coverMap: [Int: URL] = [:]
+        var lyricMap: [Int: LocalLyricFiles] = [:]
         var localCount = 0
         var remoteCount = 0
         var totalBytes: Int64 = 0
@@ -210,6 +224,7 @@ final class DownloadManager: NSObject, @unchecked Sendable {
             if let coverName = song.localCoverName {
                 coverMap[song.id] = downloadsDirectory.appendingPathComponent(coverName)
             }
+            lyricMap[song.id] = makeLocalLyricFiles(for: song)
         }
         downloadedSongsById = map
         downloadedSongIds = ids
@@ -218,6 +233,8 @@ final class DownloadManager: NSObject, @unchecked Sendable {
         totalDiskBytes = totalBytes
         let finalCoverMap = coverMap
         localCoverIndex.withLock { $0 = finalCoverMap }
+        let finalLyricMap = lyricMap
+        localLyricIndex.withLock { $0 = finalLyricMap }
     }
 
     private func adjustStats(adding song: DownloadedSong) {
@@ -241,23 +258,57 @@ final class DownloadManager: NSObject, @unchecked Sendable {
         return downloadsDirectory.appendingPathComponent(song.fileName)
     }
 
-    func localLyricFileURLs(for songId: Int) -> (lyricURL: URL?, translationURL: URL?) {
-        guard let song = downloadedSongsById[songId],
-              let lrcName = song.localLyricName else { return (nil, nil) }
-        return (
-            downloadsDirectory.appendingPathComponent(lrcName),
-            downloadsDirectory.appendingPathComponent("\(songId)_trans.lrc")
+    private nonisolated func makeLocalLyricFiles(for song: DownloadedSong) -> LocalLyricFiles {
+        let yrcName = (song.localLyricName?.hasSuffix(".yrc") == true) ? song.localLyricName! : "\(song.id).yrc"
+        return LocalLyricFiles(
+            yrcURL: downloadsDirectory.appendingPathComponent(yrcName),
+            lrcURL: song.localLyricName.map { downloadsDirectory.appendingPathComponent($0) },
+            translationURL: downloadsDirectory.appendingPathComponent("\(song.id)_trans.lrc"),
+            romanizationURL: downloadsDirectory.appendingPathComponent("\(song.id)_roma.lrc")
         )
     }
 
-    func localLyrics(for songId: Int) -> String? {
-        guard let url = localLyricFileURLs(for: songId).lyricURL else { return nil }
-        return try? String(contentsOf: url, encoding: .utf8)
+    func localLyricFileURLs(for songId: Int) -> LocalLyricFiles {
+        guard let song = downloadedSongsById[songId] else {
+            return LocalLyricFiles(yrcURL: nil, lrcURL: nil, translationURL: nil, romanizationURL: nil)
+        }
+        return makeLocalLyricFiles(for: song)
     }
 
-    func localTranslation(for songId: Int) -> String? {
-        let transURL = downloadsDirectory.appendingPathComponent("\(songId)_trans.lrc")
-        return try? String(contentsOf: transURL, encoding: .utf8)
+    /// O(1) 无锁/无 @MainActor 切换读取本地歌词路径，供 LyricsService 后台直接调用
+    nonisolated func localLyricFileURLsOffMain(for songId: Int) -> LocalLyricFiles {
+        localLyricIndex.withLock {
+            $0[songId] ?? LocalLyricFiles(yrcURL: nil, lrcURL: nil, translationURL: nil, romanizationURL: nil)
+        }
+    }
+
+    /// 后台静默回写升级后的逐字歌词（及缺失的翻译/罗马音）到本地离线目录
+    nonisolated func saveUpgradedWordLyrics(
+        songId: Int,
+        yrc: String,
+        translation: String?,
+        romanization: String?
+    ) {
+        guard !yrc.isEmpty else { return }
+        let dirURL = downloadsDirectory
+        Task.detached(priority: .utility) {
+            let yrcURL = dirURL.appendingPathComponent("\(songId).yrc")
+            try? yrc.write(to: yrcURL, atomically: true, encoding: .utf8)
+
+            let fm = FileManager()
+            if let translation, !translation.isEmpty {
+                let transURL = dirURL.appendingPathComponent("\(songId)_trans.lrc")
+                if !fm.fileExists(atPath: transURL.path) {
+                    try? translation.write(to: transURL, atomically: true, encoding: .utf8)
+                }
+            }
+            if let romanization, !romanization.isEmpty {
+                let romaURL = dirURL.appendingPathComponent("\(songId)_roma.lrc")
+                if !fm.fileExists(atPath: romaURL.path) {
+                    try? romanization.write(to: romaURL, atomically: true, encoding: .utf8)
+                }
+            }
+        }
     }
 
     /// O(1) 纯内存查表返回本地封面路径，彻底消除 SwiftUI 列表每行渲染时的主线程 stat() I/O 与 @Observable 订阅
@@ -274,14 +325,25 @@ final class DownloadManager: NSObject, @unchecked Sendable {
     private func loadSavedMetadataAsync() async {
         let metaURL = metadataFileURL
         let dirURL = downloadsDirectory
+        let legacyDir = AppPaths.baseDirectory(for: .documentDirectory).appendingPathComponent("Downloads", isDirectory: true)
         let filtered = await Task.detached(priority: .userInitiated) { () -> [DownloadedSong] in
-            guard FileManager.default.fileExists(atPath: metaURL.path),
+            // 旧版在文稿/Downloads 的文件一次性搬过来（后台线程执行，避免阻塞启动主线程）
+            let fm = FileManager()
+            if let legacyFiles = try? fm.contentsOfDirectory(at: legacyDir, includingPropertiesForKeys: nil) {
+                for file in legacyFiles {
+                    let dest = dirURL.appendingPathComponent(file.lastPathComponent)
+                    if !fm.fileExists(atPath: dest.path) {
+                        try? fm.moveItem(at: file, to: dest)
+                    }
+                }
+            }
+            guard fm.fileExists(atPath: metaURL.path),
                   let data = try? Data(contentsOf: metaURL),
                   let items = try? JSONDecoder().decode([DownloadedSong].self, from: data) else {
                 return []
             }
             return items.filter { song in
-                FileManager.default.fileExists(atPath: dirURL.appendingPathComponent(song.fileName).path)
+                fm.fileExists(atPath: dirURL.appendingPathComponent(song.fileName).path)
             }
         }.value
         self.replaceAllDownloadedSongs(filtered)

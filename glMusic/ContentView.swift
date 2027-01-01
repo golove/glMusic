@@ -59,12 +59,11 @@ struct ContentView: View {
                     }
                     .navigationSplitViewColumnWidth(min: 220, ideal: 220, max: 320)
             } detail: {
-                Group {
                 ZStack {
-                    // 详情区底色铺满标题栏区域，不然顶部露一条黑
+                    // 详情区底色铺满标题栏及底部播放栏区域，避免上下边缘露出色差接缝
                     Rectangle()
                         .fill(.ultraThinMaterial)
-                        .ignoresSafeArea(.container, edges: .top)
+                        .ignoresSafeArea()
                     // 主题流光氛围背景 (优雅通透，自适应随主题平滑渐变)
                     contentThemeBackground
 
@@ -77,19 +76,14 @@ struct ContentView: View {
                         }
                         .ignoresSafeArea(.container, edges: .top)
                 }
-                .safeAreaInset(edge: .bottom, spacing: 0) {
-                    // 悬浮胶囊播放栏 (仅在私人 FM 独立沉浸界面下隐藏；全屏歌词切换时随主界面整体淡出，避免 safeAreaInset 销毁与上滑动画冲突)
+                .overlay(alignment: .bottom) {
+                    // 悬浮胶囊播放栏 (仅在私人 FM 独立沉浸界面下隐藏；使用 overlay 避免 macOS 26 底部安全区产生灰雾横带)
                     if selection != "personalFm" {
                         PlayerBar(selection: $selection)
-                                .padding(.horizontal, 48)
+                            .padding(.horizontal, 48)
                             .padding(.bottom, 16)
-                            .zIndex(99)
                             .transition(.move(edge: .bottom).combined(with: .opacity))
-//                            .background{
-//                                PlayerBar
-//                            }
                     }
-                }
                 }
                 .frame(minWidth: 0, maxWidth: .infinity, maxHeight: .infinity)
             }
@@ -147,7 +141,7 @@ struct ContentView: View {
             if let old = oldValue, old != newValue {
                 let topLevelItems: Set<String> = [
                     "home", "personalFm", "daily", "playlistSquare", "chart", "radio",
-                    "search", "history", "liked", "downloaded"
+                    "search", "history", "liked", "downloaded", "privateLibrary"
                 ]
                 let isOldDrillDown = old.hasPrefix("playlist_") || old.hasPrefix("album_")
                     || old.hasPrefix("artist_") || old.hasPrefix("radio_")
@@ -245,6 +239,8 @@ struct ContentView: View {
             SongsView()
         case "downloaded":
             DownloadedSongsView()
+        case "privateLibrary":
+            PrivateLibraryView()
         default:
             if let sel = selection {
                 if sel.hasPrefix("playlist_custom_") {
@@ -307,60 +303,6 @@ struct ContentView: View {
         .environment(ThemeManager.shared)
         .environment(LanguageManager.shared)
         .environment(DownloadManager.shared)
-}
-
-// MARK: - Sidebar Toggle Button
-
-private struct SidebarToggleButton: View {
-    let isCollapsed: Bool
-    let action: () -> Void
-    @Environment(ThemeManager.self) private var themeManager
-    @Environment(LanguageManager.self) private var languageManager
-    @State private var isHovered = false
-
-    var body: some View {
-        let tooltip = isCollapsed ? "展开侧边栏 (⌥⌘S)".localized : "收起侧边栏 (⌥⌘S)".localized
-        let label = isCollapsed ? "展开侧边栏".localized : "收起侧边栏".localized
-
-        Button(action: action) {
-            Image(systemName: "sidebar.left")
-                .font(.system(size: 13.5, weight: isHovered ? .semibold : .medium))
-                .foregroundStyle(isHovered ? themeManager.accentColor : Color.secondary)
-                .frame(
-                    width: WindowTitlebarMetrics.toggleButtonWidth,
-                    height: WindowTitlebarMetrics.toggleButtonHeight
-                )
-                .background {
-                    if isHovered {
-                        RoundedRectangle(cornerRadius: 6, style: .continuous)
-                            .fill(themeManager.tintColor)
-                    } else if isCollapsed {
-                        RoundedRectangle(cornerRadius: 6, style: .continuous)
-                            .fill(.ultraThinMaterial)
-                    }
-                }
-                .overlay {
-                    if isCollapsed || isHovered {
-                        RoundedRectangle(cornerRadius: 6, style: .continuous)
-                            .stroke(
-                                isHovered
-                                    ? themeManager.accentColor.opacity(0.28)
-                                    : Color.primary.opacity(0.08),
-                                lineWidth: 0.5
-                            )
-                    }
-                }
-                .contentShape(RoundedRectangle(cornerRadius: 6, style: .continuous))
-        }
-        .buttonStyle(.plain)
-        .onHover { hovering in
-            withAnimation(.easeInOut(duration: 0.15)) {
-                isHovered = hovering
-            }
-        }
-        .help(tooltip)
-        .accessibilityLabel(label)
-    }
 }
 
 /// 在侧边栏右边缘提供与 Apple Music 一致的 columnResize 指针（最小宽 `|→`、最大宽 `←|`、中间 `←|→`）

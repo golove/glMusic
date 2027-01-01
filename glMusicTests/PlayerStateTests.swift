@@ -90,4 +90,69 @@ final class PlayerStateTests: XCTestCase {
         XCTAssertNil(freshClient.currentCookies["MUSIC_U"])
         XCTAssertFalse(freshClient.autoUnblock)
     }
+
+    @MainActor
+    func testTogglePlayCancelsCrossfadeAndCompletePreservesTargetSpecAndLyrics() {
+        let player = PlayerManager()
+        let targetSong = makeSong(id: 88, name: "Crossfade Target")
+        let targetSpec = AudioQualitySpec(
+            level: "lossless",
+            format: "FLAC",
+            bitrate: 900_000,
+            sampleRate: 44_100,
+            bitDepth: 16,
+            size: 30_000_000
+        )
+        let targetLyrics = [LyricLine(time: 0, text: "Preloaded Line")]
+
+        player.isCrossfading = true
+        player.crossfadingTargetSong = targetSong
+        player.crossfadingTargetSpec = targetSpec
+        player.crossfadingTargetLyrics = targetLyrics
+        player.crossfadingTargetLyricSource = .neteaseYRC
+        player.isPlaying = true
+
+        player.togglePlay()
+
+        XCTAssertFalse(player.isPlaying)
+        XCTAssertFalse(player.isCrossfading)
+        XCTAssertNil(player.crossfadingTargetSong)
+        XCTAssertNil(player.crossfadingTargetSpec)
+        XCTAssertNil(player.crossfadingTargetLyrics)
+        XCTAssertEqual(player.crossfadingTargetLyricSource, .none)
+
+        // Verify completeCrossfadeImmediately preserves crossfadingTargetSpec (not preloaded*)
+        let fakeItem = PlayerManager.makePlayerItem(url: URL(fileURLWithPath: "/dev/null"))
+        player.playlist = [targetSong]
+        player.isCrossfading = true
+        player.crossfadingTargetSong = targetSong
+        player.crossfadingTargetItem = fakeItem
+        player.crossfadingTargetSpec = targetSpec
+        player.crossfadingTargetLyrics = targetLyrics
+        player.crossfadingTargetLyricSource = .neteaseYRC
+        player.preloadedSongId = nil
+        player.preloadedAudioSpec = nil
+        player.preloadedLyrics = nil
+
+        player.completeCrossfadeImmediately()
+        XCTAssertEqual(player.currentAudioSpec, targetSpec)
+        XCTAssertEqual(player.currentSong?.id, targetSong.id)
+        XCTAssertFalse(player.isCrossfading)
+        XCTAssertNil(player.crossfadingTargetSpec)
+    }
+
+    @MainActor
+    func testPausePreservesSleepFadeGainMultiplier() async {
+        let suiteName = "PauseSleepFadeTests.\(UUID().uuidString)"
+        let defaults = UserDefaults(suiteName: suiteName)!
+        defer { defaults.removePersistentDomain(forName: suiteName) }
+
+        let player = PlayerManager(userDefaults: defaults)
+        player.volume = 0.8
+        player.sleepFadeGain = 0.25
+        XCTAssertEqual(player.player.volume, 0.2, accuracy: 0.001)
+
+        player.pause()
+        XCTAssertEqual(player.player.volume, 0.2, accuracy: 0.001)
+    }
 }

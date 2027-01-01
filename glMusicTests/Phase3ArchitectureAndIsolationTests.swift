@@ -188,10 +188,10 @@ final class Phase3ArchitectureAndIsolationTests: XCTestCase {
         player.isPersonalFMViewVisible = true
         XCTAssertEqual(player.currentTimeObserverTimescale, 15)
 
-        // 主窗口被最小化/遮挡时即使还在歌词页/FM页也应立即降为 4Hz
+        // 主窗口被最小化/遮挡（且桌面歌词/菜单栏弹层未打开）时即使还在歌词页/FM页也应立即降为 1Hz
         player.isShowingLyrics = true
         player.isMainWindowVisible = false
-        XCTAssertEqual(player.currentTimeObserverTimescale, 4)
+        XCTAssertEqual(player.currentTimeObserverTimescale, 1)
     }
 
     // MARK: - Queue Reordering & UserDefaults Isolation
